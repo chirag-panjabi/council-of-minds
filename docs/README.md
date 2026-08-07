@@ -33,7 +33,6 @@ These documents describe the target open-source, local-first BYOK implementation
 - [Data Management](./spec_data_management.md)
 - [File Attachments](./spec_file_attachments.md)
 - [Search](./spec_search.md)
-- [Analytics](./spec_analytics.md)
 - [Local Models](./spec_local_models.md)
 - [Audio (future design)](./spec_audio.md)
 - [Loading States](./spec_loading_states.md)

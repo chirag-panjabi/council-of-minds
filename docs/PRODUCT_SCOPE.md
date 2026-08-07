@@ -12,39 +12,38 @@ Framework Engine is a local-first, Bring-Your-Own-Key workspace for 1-on-1 and s
 
 ## MVP
 
-| Area | Included in MVP | Explicitly not included |
-|---|---|---|
-| Cloud providers | OpenAI, Anthropic, Google Gemini through a same-origin stateless proxy | Groq, OpenRouter, xAI |
-| Local providers | Ollama through a browser-to-`localhost` adapter with user-configured CORS | LM Studio, vLLM, llama.cpp |
-| Conversations | 1-on-1 chat and sequential Council chat | Parallel agent generation, tools, web search, code execution |
-| Council controls | Manual stepping, per-turn request, synthesis, finite Auto-Pilot cap | Drag-and-drop turn ordering |
-| Personas | Local create, edit, archive, versioned import/export | Hosted marketplace, premium tiers |
-| Data | IndexedDB storage, versioned full backup/restore, scoped wipe | Cloud sync |
-| Accessibility | WCAG 2.2 AA baseline | None |
+| Area             | Included in MVP                                                           | Explicitly not included                                      |
+| ---------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Cloud providers  | OpenAI, Anthropic, Google Gemini through a same-origin stateless proxy    | Groq, OpenRouter, xAI                                        |
+| Local providers  | Ollama through a browser-to-`localhost` adapter with user-configured CORS | LM Studio, vLLM, llama.cpp                                   |
+| Conversations    | 1-on-1 chat and sequential Council chat                                   | Parallel agent generation, tools, web search, code execution |
+| Council controls | Manual stepping, per-turn request, synthesis, finite Auto-Pilot cap       | Drag-and-drop turn ordering                                  |
+| Personas         | Local create, edit, archive, versioned import/export                      | Hosted marketplace, premium tiers                            |
+| Data             | IndexedDB storage, versioned full backup/restore, scoped wipe             | Cloud sync                                                   |
+| Accessibility    | WCAG 2.2 AA baseline                                                      | None                                                         |
 
 ## Canonical Data Ownership
 
-| Data | Storage | Persistence rule |
-|---|---|---|
-| Personas, sessions, messages, summaries, attachments, token usage, recent-persona metadata | IndexedDB | Durable unless the session is Incognito |
-| API keys, UI preferences, onboarding state, persona drafts | Namespaced `localStorage` keys | Never use a blanket `localStorage.clear()` |
-| Active Incognito conversation | Memory only | Never appears in history, search, analytics, exports, or recent lists |
+| Data                                                                                       | Storage                        | Persistence rule                                                      |
+| ------------------------------------------------------------------------------------------ | ------------------------------ | --------------------------------------------------------------------- |
+| Personas, sessions, messages, summaries, attachments, token usage, recent-persona metadata | IndexedDB                      | Durable unless the session is Incognito                               |
+| API keys, UI preferences, onboarding state, persona drafts                                 | Namespaced `localStorage` keys | Never use a blanket `localStorage.clear()`                            |
+| Active Incognito conversation                                                              | Memory only                    | Never appears in history, search, analytics, exports, or recent lists |
 
 ## Canonical Routes
 
-| Purpose | Route |
-|---|---|
-| Dashboard | `/` |
-| Onboarding | `/onboarding` |
-| Settings | `/settings` |
-| Persona library | `/personas` |
-| Create persona | `/personas/create` |
-| Edit persona | `/personas/edit/[id]` |
-| Start/setup 1-on-1 | `/chat/1-on-1` |
-| Saved 1-on-1 session | `/chat/1-on-1/[sessionId]` |
-| Start/setup Council | `/chat/council` |
+| Purpose               | Route                       |
+| --------------------- | --------------------------- |
+| Dashboard             | `/`                         |
+| Onboarding            | `/onboarding`               |
+| Settings              | `/settings`                 |
+| Persona library       | `/personas`                 |
+| Create persona        | `/personas/create`          |
+| Edit persona          | `/personas/edit/[id]`       |
+| Start/setup 1-on-1    | `/chat/1-on-1`              |
+| Saved 1-on-1 session  | `/chat/1-on-1/[sessionId]`  |
+| Start/setup Council   | `/chat/council`             |
 | Saved Council session | `/chat/council/[sessionId]` |
-| Analytics | `/analytics` |
 
 ## Non-Negotiable Behavior
 

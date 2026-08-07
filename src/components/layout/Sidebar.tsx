@@ -9,7 +9,6 @@ import {
   LayoutDashboard,
   Users,
   MessageSquare,
-  BarChart2,
   Settings,
   Plus,
   Search,
@@ -55,7 +54,8 @@ export function Sidebar() {
 
   const groups = useLiveQuery(() => db.groups.toArray()) || [];
   const personas = useLiveQuery(() => db.personas.toArray()) || [];
-  const recentChats = useLiveQuery(() => db.chats.orderBy('updatedAt').reverse().limit(30).toArray()) || [];
+  const recentChats =
+    useLiveQuery(() => db.chats.orderBy('updatedAt').reverse().limit(30).toArray()) || [];
 
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -64,8 +64,18 @@ export function Sidebar() {
 
   const dateGroups: { label: string; chats: typeof recentChats }[] = [
     { label: 'Today', chats: recentChats.filter((c) => c.updatedAt >= startOfToday) },
-    { label: 'Yesterday', chats: recentChats.filter((c) => c.updatedAt >= startOfYesterday && c.updatedAt < startOfToday) },
-    { label: 'Previous 7 Days', chats: recentChats.filter((c) => c.updatedAt >= startOf7Days && c.updatedAt < startOfYesterday) },
+    {
+      label: 'Yesterday',
+      chats: recentChats.filter(
+        (c) => c.updatedAt >= startOfYesterday && c.updatedAt < startOfToday,
+      ),
+    },
+    {
+      label: 'Previous 7 Days',
+      chats: recentChats.filter(
+        (c) => c.updatedAt >= startOf7Days && c.updatedAt < startOfYesterday,
+      ),
+    },
     { label: 'Older', chats: recentChats.filter((c) => c.updatedAt < startOf7Days) },
   ].filter((g) => g.chats.length > 0);
 
@@ -105,32 +115,32 @@ export function Sidebar() {
         onClick={() => setIsMobileOpen(!isMobileOpen)}
         aria-label="Toggle Navigation Sidebar"
         aria-expanded={isMobileOpen}
-        className="md:hidden fixed top-4 left-4 z-40 p-2.5 bg-[var(--color-paper-2)] border border-[var(--color-border)] text-[var(--color-ink)] rounded-[var(--radius-sm)] shadow-md focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
+        className="fixed left-4 top-4 z-40 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-paper-2)] p-2.5 text-[var(--color-ink)] shadow-md focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] md:hidden"
       >
-        {isMobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        {isMobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
       </button>
 
       {/* Mobile Backdrop Overlay */}
       {isMobileOpen && (
         <div
           onClick={() => setIsMobileOpen(false)}
-          className="md:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-xs transition-opacity"
+          className="backdrop-blur-xs fixed inset-0 z-40 bg-black/50 transition-opacity md:hidden"
         />
       )}
 
       {/* Sidebar Navigation Panel */}
       <aside
-        className={`w-64 bg-[var(--color-paper-2)] border-r border-[var(--color-border-hairline)] flex flex-col justify-between h-screen fixed md:sticky top-0 z-40 shrink-0 font-body text-sm transition-transform duration-200 ease-in-out ${
+        className={`font-body fixed top-0 z-40 flex h-screen w-64 shrink-0 flex-col justify-between border-r border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] text-sm transition-transform duration-200 ease-in-out md:sticky ${
           isMobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'
         }`}
       >
-        <div className="p-4 space-y-6 overflow-y-auto">
+        <div className="space-y-6 overflow-y-auto p-4">
           {/* Workspace Masthead */}
           <div className="space-y-1 pt-2 md:pt-0">
             <div className="font-display text-xl font-medium tracking-tight text-[var(--color-ink)]">
               Council of Minds
             </div>
-            <div className="text-[10px] font-mono text-[var(--color-ink-muted)] uppercase tracking-wider">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-ink-muted)]">
               BYOK Dialectic Workspace
             </div>
           </div>
@@ -142,12 +152,12 @@ export function Sidebar() {
               setIsMobileOpen(false);
             }}
             aria-label="Open global search command palette (Command + K)"
-            className="w-full flex items-center justify-between px-3 py-2 text-xs bg-[var(--color-paper)] border border-[var(--color-border)] rounded-[var(--radius-sm)] text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:border-[var(--color-accent)] transition-all group focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
+            className="group flex w-full items-center justify-between rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-paper)] px-3 py-2 text-xs text-[var(--color-ink-muted)] transition-all hover:border-[var(--color-accent)] hover:text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
           >
             <span className="flex items-center gap-2">
-              <Search className="w-3.5 h-3.5 text-[var(--color-accent)]" /> Search...
+              <Search className="h-3.5 w-3.5 text-[var(--color-accent)]" /> Search...
             </span>
-            <kbd className="font-mono text-[10px] bg-[var(--color-paper-2)] border border-[var(--color-border-hairline)] px-1.5 py-0.5 rounded text-[var(--color-ink-muted)]">
+            <kbd className="rounded border border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-ink-muted)]">
               ⌘K
             </kbd>
           </button>
@@ -156,64 +166,56 @@ export function Sidebar() {
           <nav className="space-y-1">
             <Link
               href="/"
-              className={`flex items-center gap-3 px-3 py-2 rounded-[var(--radius-sm)] transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+              className={`flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
                 isActive('/')
-                  ? 'bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold shadow-xs border border-[var(--color-border-hairline)]'
-                  : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)]'
+                  ? 'shadow-xs border border-[var(--color-border-hairline)] bg-[var(--color-paper)] font-semibold text-[var(--color-ink)]'
+                  : 'text-[var(--color-ink-muted)] hover:bg-[var(--color-paper)] hover:text-[var(--color-ink)]'
               }`}
             >
-              <LayoutDashboard className="w-4 h-4 text-[var(--color-accent)]" />
+              <LayoutDashboard className="h-4 w-4 text-[var(--color-accent)]" />
               <span>Dashboard</span>
             </Link>
 
             <Link
               href="/personas"
-              className={`flex items-center gap-3 px-3 py-2 rounded-[var(--radius-sm)] transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+              className={`flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
                 isActive('/personas') && !pathname.startsWith('/personas/groups')
-                  ? 'bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold shadow-xs border border-[var(--color-border-hairline)]'
-                  : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)]'
+                  ? 'shadow-xs border border-[var(--color-border-hairline)] bg-[var(--color-paper)] font-semibold text-[var(--color-ink)]'
+                  : 'text-[var(--color-ink-muted)] hover:bg-[var(--color-paper)] hover:text-[var(--color-ink)]'
               }`}
             >
-              <Users className="w-4 h-4 text-[var(--color-accent)]" />
+              <Users className="h-4 w-4 text-[var(--color-accent)]" />
               <span>Persona Library</span>
             </Link>
 
             <Link
               href="/personas/groups"
-              className={`flex items-center gap-3 px-3 py-2 rounded-[var(--radius-sm)] transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+              className={`flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
                 isActive('/personas/groups')
-                  ? 'bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold shadow-xs border border-[var(--color-border-hairline)]'
-                  : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)]'
+                  ? 'shadow-xs border border-[var(--color-border-hairline)] bg-[var(--color-paper)] font-semibold text-[var(--color-ink)]'
+                  : 'text-[var(--color-ink-muted)] hover:bg-[var(--color-paper)] hover:text-[var(--color-ink)]'
               }`}
             >
-              <MessageSquare className="w-4 h-4 text-[var(--color-accent)]" />
+              <MessageSquare className="h-4 w-4 text-[var(--color-accent)]" />
               <span>Persona Groups</span>
-            </Link>
-
-            <Link
-              href="/analytics"
-              className={`flex items-center gap-3 px-3 py-2 rounded-[var(--radius-sm)] transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
-                isActive('/analytics')
-                  ? 'bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold shadow-xs border border-[var(--color-border-hairline)]'
-                  : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)]'
-              }`}
-            >
-              <BarChart2 className="w-4 h-4 text-[var(--color-accent)]" />
-              <span>Analytics & Telemetry</span>
             </Link>
           </nav>
 
           {/* Saved Groups Section */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[10px] font-mono text-[var(--color-ink-muted)] uppercase tracking-wider px-2">
+            <div className="flex items-center justify-between px-2 font-mono text-[10px] uppercase tracking-wider text-[var(--color-ink-muted)]">
               <span>Saved Rosters</span>
-              <Link href="/personas/groups" aria-label="Create new roster group" className="hover:text-[var(--color-accent)]">
-                <Plus className="w-3.5 h-3.5" />
+              <Link
+                href="/personas/groups"
+                aria-label="Create new roster group"
+                className="hover:text-[var(--color-accent)]"
+              >
+                <Plus className="h-3.5 w-3.5" />
               </Link>
             </div>
             <div className="space-y-0.5">
               {groups.length === 0 ? (
-                <div className="px-3 py-1 text-[11px] font-mono text-[var(--color-ink-muted)] italic">
+                <div className="px-3 py-1 font-mono text-[11px] italic text-[var(--color-ink-muted)]">
                   No saved rosters
                 </div>
               ) : (
@@ -223,22 +225,22 @@ export function Sidebar() {
                     <Link
                       key={g.id}
                       href={`/chat/council/new?group=${g.id}`}
-                      className="flex items-center justify-between px-3 py-1.5 rounded-[var(--radius-sm)] text-xs text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)] transition-colors group"
+                      className="group flex items-center justify-between rounded-[var(--radius-sm)] px-3 py-1.5 text-xs text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-paper)] hover:text-[var(--color-ink)]"
                       title={`Launch Council Debate with ${g.name}`}
                     >
-                      <span className="truncate flex-1">{g.name}</span>
-                      <div className="flex items-center -space-x-1.5 shrink-0 ml-2">
+                      <span className="flex-1 truncate">{g.name}</span>
+                      <div className="ml-2 flex shrink-0 items-center -space-x-1.5">
                         {memberPersonas.slice(0, 3).map((m) => (
                           <div
                             key={m.id}
-                            className="w-4 h-4 rounded-full bg-[var(--color-paper-2)] border border-[var(--color-border)] text-[9px] font-mono flex items-center justify-center text-[var(--color-accent)] font-semibold"
+                            className="flex h-4 w-4 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-paper-2)] font-mono text-[9px] font-semibold text-[var(--color-accent)]"
                             title={m.name}
                           >
                             {m.name.charAt(0)}
                           </div>
                         ))}
                         {memberPersonas.length > 3 && (
-                          <span className="text-[9px] font-mono text-[var(--color-ink-muted)] pl-1">
+                          <span className="pl-1 font-mono text-[9px] text-[var(--color-ink-muted)]">
                             +{memberPersonas.length - 3}
                           </span>
                         )}
@@ -250,7 +252,7 @@ export function Sidebar() {
               {groups.length > 0 && (
                 <Link
                   href="/personas/groups"
-                  className="block px-3 py-1 text-[11px] font-mono text-[var(--color-accent)] hover:underline"
+                  className="block px-3 py-1 font-mono text-[11px] text-[var(--color-accent)] hover:underline"
                 >
                   See all rosters ({groups.length}) &rarr;
                 </Link>
@@ -260,42 +262,47 @@ export function Sidebar() {
 
           {/* Recent Sessions */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[10px] font-mono text-[var(--color-ink-muted)] uppercase tracking-wider px-2">
+            <div className="flex items-center justify-between px-2 font-mono text-[10px] uppercase tracking-wider text-[var(--color-ink-muted)]">
               <span>Recent Sessions ({recentChats.length})</span>
               <button
                 onClick={() => {
                   setIsSearchOpen(true);
                   setIsMobileOpen(false);
                 }}
-                className="hover:text-[var(--color-accent)] font-normal transition-colors"
+                className="font-normal transition-colors hover:text-[var(--color-accent)]"
                 title="Search all historical sessions (⌘K)"
               >
                 ⌘K
               </button>
             </div>
-            <div className="max-h-56 overflow-y-auto space-y-3 pr-1 scrollbar-thin">
+            <div className="scrollbar-thin max-h-56 space-y-3 overflow-y-auto pr-1">
               {recentChats.length === 0 ? (
-                <div className="px-3 py-2 text-[11px] font-mono text-[var(--color-ink-muted)] italic border border-dashed border-[var(--color-border-hairline)] rounded-[var(--radius-sm)]">
+                <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border-hairline)] px-3 py-2 font-mono text-[11px] italic text-[var(--color-ink-muted)]">
                   No active sessions yet
                 </div>
               ) : (
                 dateGroups.map((group) => (
                   <div key={group.label} className="space-y-0.5">
-                    <div className="px-2 py-0.5 text-[9px] font-mono uppercase tracking-wider text-[var(--color-ink-muted)] opacity-75">
+                    <div className="px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[var(--color-ink-muted)] opacity-75">
                       {group.label}
                     </div>
                     {group.chats.map((c) => {
-                      const href = c.type === 'council' ? `/chat/council/${c.id}` : `/chat/1-on-1/${c.id}`;
+                      const href =
+                        c.type === 'council' ? `/chat/council/${c.id}` : `/chat/1-on-1/${c.id}`;
                       const isCurrent = pathname === href;
                       const isEditing = editingChatId === c.id;
-                      const singlePersona = c.type === '1-on-1' ? personas.find((p) => p.id === c.personaId) : null;
-                      const councilPersonas = c.type === 'council' ? personas.filter((p) => c.personaIds?.includes(p.id)) : [];
+                      const singlePersona =
+                        c.type === '1-on-1' ? personas.find((p) => p.id === c.personaId) : null;
+                      const councilPersonas =
+                        c.type === 'council'
+                          ? personas.filter((p) => c.personaIds?.includes(p.id))
+                          : [];
 
                       if (isEditing) {
                         return (
                           <div
                             key={c.id}
-                            className="flex items-center gap-1 px-2 py-1 bg-[var(--color-paper)] border border-[var(--color-accent)]/50 rounded-[var(--radius-sm)] text-xs"
+                            className="border-[var(--color-accent)]/50 flex items-center gap-1 rounded-[var(--radius-sm)] border bg-[var(--color-paper)] px-2 py-1 text-xs"
                           >
                             <input
                               type="text"
@@ -306,21 +313,21 @@ export function Sidebar() {
                                 if (e.key === 'Escape') setEditingChatId(null);
                               }}
                               autoFocus
-                              className="flex-1 bg-transparent px-1 py-0.5 text-xs text-[var(--color-ink)] focus:outline-none font-mono"
+                              className="flex-1 bg-transparent px-1 py-0.5 font-mono text-xs text-[var(--color-ink)] focus:outline-none"
                             />
                             <button
                               onClick={() => handleSaveRename(c.id)}
-                              className="p-1 hover:text-emerald-500 text-[var(--color-accent)]"
+                              className="p-1 text-[var(--color-accent)] hover:text-emerald-500"
                               title="Save title"
                             >
-                              <Check className="w-3.5 h-3.5" />
+                              <Check className="h-3.5 w-3.5" />
                             </button>
                             <button
                               onClick={() => setEditingChatId(null)}
-                              className="p-1 hover:text-[var(--color-ink)] text-[var(--color-ink-muted)]"
+                              className="p-1 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
                               title="Cancel"
                             >
-                              <X className="w-3.5 h-3.5" />
+                              <X className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         );
@@ -329,41 +336,41 @@ export function Sidebar() {
                       return (
                         <div
                           key={c.id}
-                          className={`group relative flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-sm)] text-xs transition-colors ${
+                          className={`group relative flex items-center justify-between rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs transition-colors ${
                             isCurrent
-                              ? 'bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold shadow-xs border border-[var(--color-border-hairline)]'
-                              : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)]'
+                              ? 'shadow-xs border border-[var(--color-border-hairline)] bg-[var(--color-paper)] font-semibold text-[var(--color-ink)]'
+                              : 'text-[var(--color-ink-muted)] hover:bg-[var(--color-paper)] hover:text-[var(--color-ink)]'
                           }`}
                         >
-                          <Link href={href} className="flex items-center gap-2 min-w-0 flex-1">
+                          <Link href={href} className="flex min-w-0 flex-1 items-center gap-2">
                             {c.type === '1-on-1' ? (
                               <div
-                                className="w-4 h-4 rounded-full bg-[var(--color-accent-subtle)] border border-[var(--color-accent)]/30 text-[9px] font-mono flex items-center justify-center text-[var(--color-accent)] font-semibold shrink-0"
+                                className="border-[var(--color-accent)]/30 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border bg-[var(--color-accent-subtle)] font-mono text-[9px] font-semibold text-[var(--color-accent)]"
                                 title={singlePersona?.name || '1-on-1 Persona'}
                               >
                                 {singlePersona?.name?.charAt(0) || 'P'}
                               </div>
                             ) : (
-                              <div className="flex items-center -space-x-1 shrink-0">
+                              <div className="flex shrink-0 items-center -space-x-1">
                                 {councilPersonas.slice(0, 2).map((cp) => (
                                   <div
                                     key={cp.id}
-                                    className="w-3.5 h-3.5 rounded-full bg-[var(--color-paper-2)] border border-[var(--color-border)] text-[8px] font-mono flex items-center justify-center text-[var(--color-accent)] font-semibold"
+                                    className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-paper-2)] font-mono text-[8px] font-semibold text-[var(--color-accent)]"
                                     title={cp.name}
                                   >
                                     {cp.name.charAt(0)}
                                   </div>
                                 ))}
                                 {councilPersonas.length === 0 && (
-                                  <Users className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0 opacity-70" />
+                                  <Users className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent)] opacity-70" />
                                 )}
                               </div>
                             )}
-                            <span className="truncate flex-1">{c.title}</span>
+                            <span className="flex-1 truncate">{c.title}</span>
                           </Link>
 
                           {/* Hover action buttons */}
-                          <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 pl-1 transition-opacity shrink-0">
+                          <div className="flex shrink-0 items-center gap-1 pl-1 opacity-0 transition-opacity group-hover:opacity-100">
                             <button
                               onClick={(e) => {
                                 e.preventDefault();
@@ -371,10 +378,10 @@ export function Sidebar() {
                                 setEditingChatId(c.id);
                                 setEditingTitle(c.title);
                               }}
-                              className="p-1 text-[var(--color-ink-muted)] hover:text-[var(--color-accent)] transition-colors"
+                              className="p-1 text-[var(--color-ink-muted)] transition-colors hover:text-[var(--color-accent)]"
                               title="Rename session"
                             >
-                              <Pencil className="w-3 h-3" />
+                              <Pencil className="h-3 w-3" />
                             </button>
                             <button
                               onClick={(e) => {
@@ -382,10 +389,10 @@ export function Sidebar() {
                                 e.stopPropagation();
                                 setDeletingChat({ id: c.id, title: c.title });
                               }}
-                              className="p-1 text-[var(--color-ink-muted)] hover:text-red-500 transition-colors"
+                              className="p-1 text-[var(--color-ink-muted)] transition-colors hover:text-red-500"
                               title="Delete session"
                             >
-                              <Trash2 className="w-3 h-3" />
+                              <Trash2 className="h-3 w-3" />
                             </button>
                           </div>
                         </div>
@@ -400,25 +407,30 @@ export function Sidebar() {
 
         {/* Delete Confirmation Modal */}
         {deletingChat && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-            <div className="bg-[var(--color-paper)] border border-[var(--color-border-hairline)] rounded-[var(--radius-lg)] p-5 max-w-sm w-full space-y-4 shadow-xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="backdrop-blur-xs fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="animate-in fade-in zoom-in-95 w-full max-w-sm space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-hairline)] bg-[var(--color-paper)] p-5 shadow-xl duration-150">
               <div className="flex items-center gap-3 text-red-600">
-                <ShieldAlert className="w-5 h-5 shrink-0" />
+                <ShieldAlert className="h-5 w-5 shrink-0" />
                 <h3 className="text-sm font-semibold text-[var(--color-ink)]">Delete Session?</h3>
               </div>
               <p className="text-xs text-[var(--color-ink-muted)]">
-                Are you sure you want to delete <span className="font-semibold text-[var(--color-ink)]">&quot;{deletingChat.title}&quot;</span>? This will permanently remove the chat session and transcript history from local storage.
+                Are you sure you want to delete{' '}
+                <span className="font-semibold text-[var(--color-ink)]">
+                  &quot;{deletingChat.title}&quot;
+                </span>
+                ? This will permanently remove the chat session and transcript history from local
+                storage.
               </p>
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   onClick={() => setDeletingChat(null)}
-                  className="px-3 py-1.5 text-xs font-mono border border-[var(--color-border)] rounded-[var(--radius-md)] hover:bg-[var(--color-paper-2)] text-[var(--color-ink)] transition-colors"
+                  className="rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 py-1.5 font-mono text-xs text-[var(--color-ink)] transition-colors hover:bg-[var(--color-paper-2)]"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={() => handleDeleteChat(deletingChat.id)}
-                  className="px-3 py-1.5 text-xs font-mono bg-red-600 hover:bg-red-700 text-white rounded-[var(--radius-md)] transition-colors shadow-xs"
+                  className="shadow-xs rounded-[var(--radius-md)] bg-red-600 px-3 py-1.5 font-mono text-xs text-white transition-colors hover:bg-red-700"
                 >
                   Delete Session
                 </button>
@@ -428,67 +440,55 @@ export function Sidebar() {
         )}
 
         {/* Footer Navigation Bar */}
-        <div className="p-4 border-t border-[var(--color-border-hairline)] space-y-1">
+        <div className="space-y-1 border-t border-[var(--color-border-hairline)] p-4">
           <button
             onClick={() => {
               setIsShortcutsOpen(true);
               setIsMobileOpen(false);
             }}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-[var(--radius-sm)] text-xs text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)] transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
+            className="flex w-full items-center justify-between rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-paper)] hover:text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
           >
             <span className="flex items-center gap-3">
-              <Keyboard className="w-4 h-4 text-[var(--color-accent)]" /> Shortcuts
+              <Keyboard className="h-4 w-4 text-[var(--color-accent)]" /> Shortcuts
             </span>
-            <kbd className="font-mono text-[10px] bg-[var(--color-paper)] border border-[var(--color-border-hairline)] px-1.5 py-0.5 rounded">
+            <kbd className="rounded border border-[var(--color-border-hairline)] bg-[var(--color-paper)] px-1.5 py-0.5 font-mono text-[10px]">
               ⌘/
             </kbd>
           </button>
 
           <Link
-            href="/analytics"
-            className={`flex items-center gap-3 px-3 py-2 rounded-[var(--radius-sm)] text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
-              isActive('/analytics')
-                ? 'bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold'
-                : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)]'
-            }`}
-          >
-            <BarChart2 className="w-4 h-4 text-[var(--color-accent)]" />
-            <span>Analytics</span>
-          </Link>
-
-          <Link
             href="/privacy"
-            className={`flex items-center gap-3 px-3 py-2 rounded-[var(--radius-sm)] text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+            className={`flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
               isActive('/privacy')
-                ? 'bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold'
-                : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)]'
+                ? 'bg-[var(--color-paper)] font-semibold text-[var(--color-ink)]'
+                : 'text-[var(--color-ink-muted)] hover:bg-[var(--color-paper)] hover:text-[var(--color-ink)]'
             }`}
           >
-            <ShieldAlert className="w-4 h-4 text-[var(--color-accent)]" />
+            <ShieldAlert className="h-4 w-4 text-[var(--color-accent)]" />
             <span>Privacy Memo</span>
           </Link>
 
           <Link
             href="/docs"
-            className={`flex items-center gap-3 px-3 py-2 rounded-[var(--radius-sm)] text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+            className={`flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
               isActive('/docs')
-                ? 'bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold'
-                : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)]'
+                ? 'bg-[var(--color-paper)] font-semibold text-[var(--color-ink)]'
+                : 'text-[var(--color-ink-muted)] hover:bg-[var(--color-paper)] hover:text-[var(--color-ink)]'
             }`}
           >
-            <BookOpen className="w-4 h-4 text-[var(--color-accent)]" />
+            <BookOpen className="h-4 w-4 text-[var(--color-accent)]" />
             <span>Documentation</span>
           </Link>
 
           <Link
             href="/settings"
-            className={`flex items-center gap-3 px-3 py-2 rounded-[var(--radius-sm)] text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+            className={`flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
               isActive('/settings')
-                ? 'bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold'
-                : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper)]'
+                ? 'bg-[var(--color-paper)] font-semibold text-[var(--color-ink)]'
+                : 'text-[var(--color-ink-muted)] hover:bg-[var(--color-paper)] hover:text-[var(--color-ink)]'
             }`}
           >
-            <Settings className="w-4 h-4 text-[var(--color-accent)]" />
+            <Settings className="h-4 w-4 text-[var(--color-accent)]" />
             <span>Settings</span>
           </Link>
         </div>

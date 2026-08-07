@@ -13,7 +13,7 @@ This document tracks features, integrations, and architectural enhancements outs
 - **vLLM & llama.cpp** (OpenAI-compatible local server endpoints)
 - **text-generation-webui** (Oobabooga API compatibility)
 
-*Requirement:* Each provider requires a dedicated adapter, capability metadata, privacy disclosure, connection test, and error handling before promotion to the supported list.
+_Requirement:_ Each provider requires a dedicated adapter, capability metadata, privacy disclosure, connection test, and error handling before promotion to the supported list.
 
 ## 2. Advanced Audio & Podcast Mode
 
@@ -38,11 +38,6 @@ This document tracks features, integrations, and architectural enhancements outs
 - **Custom Background Themes & Wallpapers:** Custom chat bubble colors, backgrounds, and theme presets.
 - **Arbitrary Integer Context Retention:** Input field allowing users to specify exact raw message retention numbers (beyond the 0, 4, 10, All presets).
 
-## 6. Dollar-Cost Estimation in Analytics
-
-- **Spend Estimation:** Convert tracked token counts (`spec_analytics.md`) into estimated dollar spend using an optional, community-maintained pricing feed.
-- **Local Model Exclusion:** Local models (Ollama, LM Studio) will always display `$0.00` / `N/A` since they incur no API cost.
-
-## 7. Revisit Criteria & Promotion Rules
+## 6. Revisit Criteria & Promotion Rules
 
 Promote a backlog item only after its privacy impact, cost behavior, accessibility requirements, data retention, and error handling are fully documented. Add an ADR when a change alters the system boundary or durable data model.

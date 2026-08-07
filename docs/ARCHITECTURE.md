@@ -20,17 +20,18 @@ The proxy may observe cloud request traffic in transit but must not store, persi
 
 ## Core Components & Data Schema
 
-| Component | Responsibility & Storage Details |
-|---|---|
-| **Browser Client** | UI, conversation state, local persistence, provider selection, import/export, search, analytics |
-| **IndexedDB (via Dexie.js)** | Object stores: `personas`, `groups` (saved rosters), `chatSessions`, `messages`, `attachments`, `summaries`, `tokenUsage`, and `recentlyUsedPersonas` |
-| **Namespaced localStorage** | Cloud API keys (OpenAI, Anthropic, Gemini, OpenRouter, xAI), UI preferences, onboarding state, and recoverable drafts |
-| **Cloud Proxy (`/api/chat`)** | Origin-checked, size-limited, stateless validation and SSE streaming using the Vercel AI SDK for supported cloud providers |
-| **Local Adapter** | Direct browser-to-Ollama communication with explicit CORS and server availability checks |
+| Component                     | Responsibility & Storage Details                                                                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Browser Client**            | UI, conversation state, local persistence, provider selection, import/export, and search                                                              |
+| **IndexedDB (via Dexie.js)**  | Object stores: `personas`, `groups` (saved rosters), `chatSessions`, `messages`, `attachments`, `summaries`, `tokenUsage`, and `recentlyUsedPersonas` |
+| **Namespaced localStorage**   | Cloud API keys (OpenAI, Anthropic, Gemini, OpenRouter, xAI), UI preferences, onboarding state, and recoverable drafts                                 |
+| **Cloud Proxy (`/api/chat`)** | Origin-checked, size-limited, stateless validation and SSE streaming using the Vercel AI SDK for supported cloud providers                            |
+| **Local Adapter**             | Direct browser-to-Ollama communication with explicit CORS and server availability checks                                                              |
 
 ## Supported Provider Topology
 
 The Vercel AI SDK on the stateless proxy connects to:
+
 - **OpenAI** (GPT-4o, GPT-4o-mini, etc.)
 - **Anthropic** (Claude 3.5 Sonnet, Claude 3 Opus, etc.)
 - **Google Gemini** (Gemini 1.5 Pro, Gemini 1.5 Flash, etc.)
@@ -41,12 +42,14 @@ The Vercel AI SDK on the stateless proxy connects to:
 ## End-to-End Request Flows
 
 ### Cloud Request Flow
+
 1. User enters a prompt; client verifies required API keys exist in `localStorage`.
 2. Client sends a POST request over HTTPS to the same-origin proxy (`/api/chat`) with key headers and structured payload.
 3. Proxy validates the provider, initializes the Vercel AI SDK, opens an async stream to the provider API, and streams SSE chunks back to the client.
 4. Client persists the completed result in `IndexedDB` only when the session is not Incognito.
 
 ### Local Request Flow (Ollama)
+
 1. User enables Ollama and configures a localhost endpoint (`http://localhost:11434`).
 2. Browser tests the configured endpoint directly and gives an actionable unavailable-server or CORS diagnostic error if unreachable.
 3. Browser sends compatible requests directly to that localhost endpoint.
@@ -62,7 +65,7 @@ The Vercel AI SDK on the stateless proxy connects to:
 ## Security Controls & Threat Mitigations
 
 - **XSS Risk & Mitigation:** API keys stored in `localStorage` are vulnerable to XSS. No untrusted third-party scripts are allowed in the frontend codebase.
-- **Unbounded Cost Risk Mitigation:** Council mode debates could consume excessive tokens if left unchecked. Mitigated by mandatory round limits on Auto-Pilot and cost visibility in `/analytics`.
+- **Unbounded Cost Risk Mitigation:** Council mode debates could consume excessive tokens if left unchecked. Mitigated by mandatory round limits and explicit per-run call budgets.
 - **Content Security Policy (CSP):** Restrictive CSP rules and strict origin checks on proxy routes.
 - **Redaction:** Redaction of sensitive headers and request bodies from logs, errors, traces, and diagnostics.
 - **Payload Limits:** Proxy allowlists, request-size limits, rate limits, and timeouts.

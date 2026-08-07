@@ -562,7 +562,7 @@ export default function CouncilChatPage() {
           }
         }
 
-        // Record BYOK analytics telemetry to IndexedDB (zero persistence if Incognito)
+        // Record local usage for backup and Council call accounting (zero persistence if Incognito)
         if (!isIncognito && (promptTokens > 0 || completionTokens > 0)) {
           await db.usage.add({
             id: 'u-' + Date.now(),

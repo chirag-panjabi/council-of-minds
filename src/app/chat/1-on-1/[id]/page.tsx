@@ -6,8 +6,26 @@ import { Shell } from '@/components/layout/Shell';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
 import type { ChatMessage, ChatSession, Persona } from '@/types';
-import { Send, Square, ChevronDown, ChevronRight, Brain, Cpu, Download, Paperclip, EyeOff, UploadCloud, Layers, UserCheck, Search } from 'lucide-react';
-import { AttachmentStaging, StagedFile, validateAttachmentFiles } from '@/components/chat/AttachmentStaging';
+import {
+  Send,
+  Square,
+  ChevronDown,
+  ChevronRight,
+  Brain,
+  Cpu,
+  Download,
+  Paperclip,
+  EyeOff,
+  UploadCloud,
+  Layers,
+  UserCheck,
+  Search,
+} from 'lucide-react';
+import {
+  AttachmentStaging,
+  StagedFile,
+  validateAttachmentFiles,
+} from '@/components/chat/AttachmentStaging';
 import { PersonaSelectorModal } from '@/components/personas/PersonaSelectorModal';
 import { DynamicModelSelector, ModelProvider } from '@/components/ui/DynamicModelSelector';
 import { ChatMessageItem } from '@/components/chat/ChatMessageItem';
@@ -34,7 +52,10 @@ export default function OneOnOneChatPage() {
       const initNewSession = async () => {
         let targetPersonaId = personaQueryParam;
         if (!targetPersonaId) {
-          const savedDefaultId = typeof window !== 'undefined' ? localStorage.getItem('framework-engine:default-persona-id') : null;
+          const savedDefaultId =
+            typeof window !== 'undefined'
+              ? localStorage.getItem('framework-engine:default-persona-id')
+              : null;
           if (savedDefaultId && (await db.personas.get(savedDefaultId))) {
             targetPersonaId = savedDefaultId;
           } else {
@@ -64,11 +85,18 @@ export default function OneOnOneChatPage() {
     }
   }, [chatId, personaQueryParam, router]);
 
-  const chatSession = useLiveQuery(() => (chatId && chatId !== 'new' ? db.chats.get(chatId) : undefined), [chatId]);
-  const dbMessages = useLiveQuery(
-    () => (chatId && chatId !== 'new' ? db.messages.where('chatId').equals(chatId).sortBy('timestamp') : []),
-    [chatId]
-  ) || [];
+  const chatSession = useLiveQuery(
+    () => (chatId && chatId !== 'new' ? db.chats.get(chatId) : undefined),
+    [chatId],
+  );
+  const dbMessages =
+    useLiveQuery(
+      () =>
+        chatId && chatId !== 'new'
+          ? db.messages.where('chatId').equals(chatId).sortBy('timestamp')
+          : [],
+      [chatId],
+    ) || [];
 
   const [activePersonaId, setActivePersonaId] = useState<string | undefined>(undefined);
 
@@ -82,7 +110,7 @@ export default function OneOnOneChatPage() {
 
   const persona = useLiveQuery(
     () => (activePersonaId ? db.personas.get(activePersonaId) : undefined),
-    [activePersonaId]
+    [activePersonaId],
   );
 
   useEffect(() => {
@@ -108,13 +136,15 @@ export default function OneOnOneChatPage() {
   });
   const [selectedProvider, setSelectedProvider] = useState<ModelProvider>(() => {
     if (typeof window !== 'undefined') {
-      return (localStorage.getItem('framework-engine:default-provider') as ModelProvider) || 'openai';
+      return (
+        (localStorage.getItem('framework-engine:default-provider') as ModelProvider) || 'openai'
+      );
     }
     return 'openai';
   });
-  const [contextRetention, setContextRetention] = useState<'stateless' | 'summary' | 'hybrid' | 'infinite'>(
-    chatSession?.contextRetention || 'hybrid'
-  );
+  const [contextRetention, setContextRetention] = useState<
+    'stateless' | 'summary' | 'hybrid' | 'infinite'
+  >(chatSession?.contextRetention || 'hybrid');
   const [isStreaming, setIsStreaming] = useState(false);
   const [expandedReasoningIds, setExpandedReasoningIds] = useState<Record<string, boolean>>({});
 
@@ -154,7 +184,9 @@ export default function OneOnOneChatPage() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedModel = localStorage.getItem('framework-engine:default-model');
-      const savedProvider = localStorage.getItem('framework-engine:default-provider') as ModelProvider;
+      const savedProvider = localStorage.getItem(
+        'framework-engine:default-provider',
+      ) as ModelProvider;
 
       if (savedModel && savedProvider) {
         setSelectedModel(savedModel);
@@ -182,7 +214,9 @@ export default function OneOnOneChatPage() {
     }
   };
 
-  const handleChangeContextRetention = (retention: 'stateless' | 'summary' | 'hybrid' | 'infinite') => {
+  const handleChangeContextRetention = (
+    retention: 'stateless' | 'summary' | 'hybrid' | 'infinite',
+  ) => {
     setContextRetention(retention);
     if (!isIncognito && chatId !== 'new') {
       db.chats.update(chatId, { contextRetention: retention });
@@ -191,7 +225,9 @@ export default function OneOnOneChatPage() {
 
   const handleEditMessage = async (msgId: string, newContent: string) => {
     if (isIncognito) {
-      setIncognitoMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, content: newContent } : m)));
+      setIncognitoMessages((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, content: newContent } : m)),
+      );
     } else {
       await db.messages.update(msgId, { content: newContent });
     }
@@ -211,15 +247,25 @@ export default function OneOnOneChatPage() {
 
     for (const file of fileArray) {
       const isImage = file.type.startsWith('image/');
-      const isText = file.name.endsWith('.txt') || file.name.endsWith('.md') || file.name.endsWith('.csv') || file.name.endsWith('.json');
+      const isText =
+        file.name.endsWith('.txt') ||
+        file.name.endsWith('.md') ||
+        file.name.endsWith('.csv') ||
+        file.name.endsWith('.json');
       const isPdf = file.name.endsWith('.pdf');
 
       if (!isImage && !isText && !isPdf) {
-        setAttachmentError(`Unsupported file format "${file.name}". Allowed: Images, TXT, MD, CSV, JSON, PDF.`);
+        setAttachmentError(
+          `Unsupported file format "${file.name}". Allowed: Images, TXT, MD, CSV, JSON, PDF.`,
+        );
         continue;
       }
 
-      const val = validateAttachmentFiles(stagedFiles.length + validFiles.length, currentTotalSize, file);
+      const val = validateAttachmentFiles(
+        stagedFiles.length + validFiles.length,
+        currentTotalSize,
+        file,
+      );
       if (!val.valid) {
         setAttachmentError(val.error || 'Attachment validation failed.');
         break;
@@ -250,7 +296,9 @@ export default function OneOnOneChatPage() {
     // Vision model compatibility check (Gap 16.5)
     const hasNewImage = validFiles.some((f) => f.type === 'image');
     if (hasNewImage && !getModelCapability(selectedModel).supportsVision) {
-      setAttachmentError(`⚠️ Warning: Selected model "${selectedModel}" may not support image processing. Switch to gpt-4o, claude-3-5-sonnet, or gemini-2.5-flash for vision analysis.`);
+      setAttachmentError(
+        `⚠️ Warning: Selected model "${selectedModel}" may not support image processing. Switch to gpt-4o, claude-3-5-sonnet, or gemini-2.5-flash for vision analysis.`,
+      );
     }
 
     setStagedFiles((prev) => [...prev, ...validFiles]);
@@ -307,10 +355,21 @@ export default function OneOnOneChatPage() {
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if ((!input.trim() && stagedFiles.length === 0) || isStreaming || !persona || chatId === 'new') return;
+    if ((!input.trim() && stagedFiles.length === 0) || isStreaming || !persona || chatId === 'new')
+      return;
 
-    const provider = selectedProvider || (selectedModel.startsWith('gemini') ? 'gemini' : selectedModel.startsWith('claude') ? 'anthropic' : selectedModel.startsWith('ollama') ? 'ollama' : 'openai');
-    const hasAcknowledgedEgress = typeof window !== 'undefined' && localStorage.getItem('framework-engine:has_acknowledged_egress') === 'true';
+    const provider =
+      selectedProvider ||
+      (selectedModel.startsWith('gemini')
+        ? 'gemini'
+        : selectedModel.startsWith('claude')
+          ? 'anthropic'
+          : selectedModel.startsWith('ollama')
+            ? 'ollama'
+            : 'openai');
+    const hasAcknowledgedEgress =
+      typeof window !== 'undefined' &&
+      localStorage.getItem('framework-engine:has_acknowledged_egress') === 'true';
 
     if (provider !== 'ollama' && !hasAcknowledgedEgress) {
       setIsEgressModalOpen(true);
@@ -364,21 +423,29 @@ export default function OneOnOneChatPage() {
     }
 
     try {
-      const provider = selectedProvider || (selectedModel.startsWith('gemini') ? 'gemini' : selectedModel.startsWith('claude') ? 'anthropic' : selectedModel.startsWith('ollama') ? 'ollama' : 'openai');
+      const provider =
+        selectedProvider ||
+        (selectedModel.startsWith('gemini')
+          ? 'gemini'
+          : selectedModel.startsWith('claude')
+            ? 'anthropic'
+            : selectedModel.startsWith('ollama')
+              ? 'ollama'
+              : 'openai');
       const apiKey = localStorage.getItem(`framework-engine:api-key:${provider}`) || '';
 
       const fullHistory = [...activeMessages, userMessageObj];
-      const savedUserName = typeof window !== 'undefined' ? localStorage.getItem('framework-engine:user_name') || undefined : undefined;
+      const savedUserName =
+        typeof window !== 'undefined'
+          ? localStorage.getItem('framework-engine:user_name') || undefined
+          : undefined;
       const assembledPrompt = assembleSystemPrompt({
         persona,
         userName: savedUserName,
         sessionTopic: chatSession?.title,
       });
-      const { systemPrompt: activeSystemPrompt, messages: retentionMessages } = buildMessagesForRetention(
-        fullHistory,
-        contextRetention,
-        assembledPrompt
-      );
+      const { systemPrompt: activeSystemPrompt, messages: retentionMessages } =
+        buildMessagesForRetention(fullHistory, contextRetention, assembledPrompt);
 
       const apiMessages = retentionMessages.map((m) => ({
         role: m.role,
@@ -429,7 +496,11 @@ export default function OneOnOneChatPage() {
               if (dataStr === '[DONE]') continue;
               try {
                 const parsed = JSON.parse(dataStr);
-                const chunkText = parsed.text || parsed.choices?.[0]?.delta?.content || parsed.choices?.[0]?.text || '';
+                const chunkText =
+                  parsed.text ||
+                  parsed.choices?.[0]?.delta?.content ||
+                  parsed.choices?.[0]?.text ||
+                  '';
                 if (chunkText) {
                   fullContent += chunkText;
                 }
@@ -456,7 +527,11 @@ export default function OneOnOneChatPage() {
 
           if (isIncognito) {
             setIncognitoMessages((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, content: displayContent, reasoning: reasoningText } : m))
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? { ...m, content: displayContent, reasoning: reasoningText }
+                  : m,
+              ),
             );
           } else {
             await db.messages.update(assistantMsgId, {
@@ -469,13 +544,13 @@ export default function OneOnOneChatPage() {
         const finalCleanContent = fullContent.trim() || '⚠️ No content generated by model turn.';
         if (isIncognito) {
           setIncognitoMessages((prev) =>
-            prev.map((m) => (m.id === assistantMsgId ? { ...m, content: finalCleanContent } : m))
+            prev.map((m) => (m.id === assistantMsgId ? { ...m, content: finalCleanContent } : m)),
           );
         } else {
           await db.messages.update(assistantMsgId, { content: finalCleanContent });
         }
 
-        // Record BYOK analytics telemetry to IndexedDB (zero persistence if Incognito)
+        // Record local usage for backup (zero persistence if Incognito)
         if (!isIncognito && (promptTokens > 0 || completionTokens > 0)) {
           await db.usage.add({
             id: 'u-' + Date.now(),
@@ -497,17 +572,31 @@ export default function OneOnOneChatPage() {
       let rawText = err.message || 'Failed to generate response.';
       let userFriendlySummary = 'API Request Failed';
 
-      if (rawText.includes('429') || rawText.includes('Quota exceeded') || rawText.includes('RESOURCE_EXHAUSTED')) {
-        userFriendlySummary = 'Provider Quota / Rate Limit Exceeded (HTTP 429). Your API request limit has been reached for this model.';
-      } else if (rawText.includes('401') || rawText.includes('Missing API Key') || rawText.includes('Invalid Key')) {
-        userFriendlySummary = 'Authentication Failed (HTTP 401). Invalid or missing API key for selected provider.';
+      if (
+        rawText.includes('429') ||
+        rawText.includes('Quota exceeded') ||
+        rawText.includes('RESOURCE_EXHAUSTED')
+      ) {
+        userFriendlySummary =
+          'Provider Quota / Rate Limit Exceeded (HTTP 429). Your API request limit has been reached for this model.';
+      } else if (
+        rawText.includes('401') ||
+        rawText.includes('Missing API Key') ||
+        rawText.includes('Invalid Key')
+      ) {
+        userFriendlySummary =
+          'Authentication Failed (HTTP 401). Invalid or missing API key for selected provider.';
       } else {
         userFriendlySummary = `Upstream API Transport Error: ${rawText.slice(0, 150)}`;
       }
 
       if (isIncognito) {
         setIncognitoMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, content: userFriendlySummary, isError: true, errorDetails: rawText } : m))
+          prev.map((m) =>
+            m.id === assistantMsgId
+              ? { ...m, content: userFriendlySummary, isError: true, errorDetails: rawText }
+              : m,
+          ),
         );
       } else {
         await db.messages.update(assistantMsgId, {
@@ -527,7 +616,7 @@ export default function OneOnOneChatPage() {
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className="flex flex-col h-screen bg-[var(--color-paper)] relative"
+        className="relative flex h-screen flex-col bg-[var(--color-paper)]"
       >
         {/* Persona Selector Modal for Mid-Chat Persona Swapping */}
         <PersonaSelectorModal
@@ -541,50 +630,54 @@ export default function OneOnOneChatPage() {
 
         {/* Drag and Drop Overlay */}
         {isDragging && (
-          <div className="absolute inset-0 z-50 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center text-white space-y-3 pointer-events-none">
-            <UploadCloud className="w-12 h-12 text-[var(--color-accent)] animate-bounce" />
+          <div className="backdrop-blur-xs pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center space-y-3 bg-black/60 text-white">
+            <UploadCloud className="h-12 w-12 animate-bounce text-[var(--color-accent)]" />
             <div className="font-display text-2xl">Drop files here to attach</div>
-            <div className="text-xs font-mono text-white/80">Supports PNG, JPEG, TXT, MD, CSV, PDF</div>
+            <div className="font-mono text-xs text-white/80">
+              Supports PNG, JPEG, TXT, MD, CSV, PDF
+            </div>
           </div>
         )}
 
         {/* Header Bar */}
-        <header className="px-6 py-3 border-b border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] flex flex-wrap items-center justify-between gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] px-6 py-3">
           <button
             onClick={() => setIsSelectorOpen(true)}
             aria-label="Click to swap active persona"
-            className="flex items-center gap-3 group text-left focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] rounded p-1 transition-colors hover:bg-[var(--color-paper)]"
+            className="group flex items-center gap-3 rounded p-1 text-left transition-colors hover:bg-[var(--color-paper)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
             title="Click to swap persona mid-dialogue"
           >
-            <div className="w-8 h-8 rounded-full bg-[var(--color-accent-subtle)] border border-[var(--color-accent)] flex items-center justify-center font-display text-sm text-[var(--color-accent)] font-semibold shrink-0 group-hover:scale-105 transition-transform">
+            <div className="font-display flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-sm font-semibold text-[var(--color-accent)] transition-transform group-hover:scale-105">
               {persona?.name.charAt(0) || 'P'}
             </div>
             <div>
-              <div className="font-display text-lg text-[var(--color-ink)] flex items-center gap-2">
+              <div className="font-display flex items-center gap-2 text-lg text-[var(--color-ink)]">
                 <span>{persona?.name || '1-on-1 Session'}</span>
-                <UserCheck className="w-3.5 h-3.5 text-[var(--color-accent)] opacity-0 group-hover:opacity-100 transition-opacity" />
+                <UserCheck className="h-3.5 w-3.5 text-[var(--color-accent)] opacity-0 transition-opacity group-hover:opacity-100" />
                 {isIncognito && (
-                  <span className="px-2 py-0.5 bg-[var(--color-warning)]/15 text-[var(--color-warning)] border border-[var(--color-warning)]/30 rounded text-[10px] font-mono font-semibold flex items-center gap-1">
-                    <EyeOff className="w-3 h-3" /> Incognito
+                  <span className="bg-[var(--color-warning)]/15 border-[var(--color-warning)]/30 flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-warning)]">
+                    <EyeOff className="h-3 w-3" /> Incognito
                   </span>
                 )}
               </div>
-              <div className="text-[10px] font-mono text-[var(--color-ink-muted)]">{persona?.role || 'Initializing...'} (Click to swap)</div>
+              <div className="font-mono text-[10px] text-[var(--color-ink-muted)]">
+                {persona?.role || 'Initializing...'} (Click to swap)
+              </div>
             </div>
           </button>
 
           <div className="flex items-center gap-2">
             {/* Context Retention Strategy Selector */}
             <div
-              className="flex items-center gap-1.5 bg-[var(--color-paper)] border border-[var(--color-border)] px-2 py-1 rounded-[var(--radius-sm)]"
+              className="flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-paper)] px-2 py-1"
               title="Context Retention Strategy"
             >
-              <Layers className="w-3.5 h-3.5 text-[var(--color-accent)]" />
+              <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
               <select
                 value={contextRetention}
                 onChange={(e) => handleChangeContextRetention(e.target.value as any)}
                 aria-label="Select context retention strategy"
-                className="bg-transparent text-xs font-mono text-[var(--color-ink)] focus:outline-none cursor-pointer uppercase"
+                className="cursor-pointer bg-transparent font-mono text-xs uppercase text-[var(--color-ink)] focus:outline-none"
               >
                 <option value="hybrid">Context: Hybrid</option>
                 <option value="infinite">Context: Infinite</option>
@@ -618,12 +711,14 @@ export default function OneOnOneChatPage() {
                 }
               }}
               aria-label="Toggle Incognito Conversation Mode"
-              className={`btn-hallmark text-xs gap-1.5 focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
-                isIncognito ? 'bg-[var(--color-warning)]/20 text-[var(--color-warning)] border-[var(--color-warning)]/40 font-semibold' : ''
+              className={`btn-hallmark gap-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+                isIncognito
+                  ? 'bg-[var(--color-warning)]/20 border-[var(--color-warning)]/40 font-semibold text-[var(--color-warning)]'
+                  : ''
               }`}
               title="Toggle Memory-Only Incognito Mode"
             >
-              <EyeOff className="w-3.5 h-3.5" />
+              <EyeOff className="h-3.5 w-3.5" />
               {isIncognito ? 'Incognito On' : 'Incognito'}
             </button>
 
@@ -631,12 +726,14 @@ export default function OneOnOneChatPage() {
             <button
               onClick={() => setIsSearchOpen(!isSearchOpen)}
               aria-label="Toggle Conversation Search"
-              className={`btn-hallmark text-xs gap-1.5 focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
-                isSearchOpen ? 'bg-[var(--color-accent-subtle)] border-[var(--color-accent)] text-[var(--color-accent)]' : ''
+              className={`btn-hallmark gap-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+                isSearchOpen
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent)]'
+                  : ''
               }`}
               title="Search conversation (Cmd+F / Ctrl+F)"
             >
-              <Search className="w-3.5 h-3.5" />
+              <Search className="h-3.5 w-3.5" />
             </button>
 
             {/* Export Session Transcript Button */}
@@ -644,10 +741,10 @@ export default function OneOnOneChatPage() {
               onClick={handleExportTranscript}
               disabled={activeMessages.length === 0}
               aria-label="Export Session Transcript as Markdown"
-              className="btn-hallmark text-xs gap-1.5 focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] disabled:opacity-40"
+              className="btn-hallmark gap-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] disabled:opacity-40"
               title="Export Session Transcript (.md)"
             >
-              <Download className="w-3.5 h-3.5" /> Export (.md)
+              <Download className="h-3.5 w-3.5" /> Export (.md)
             </button>
           </div>
         </header>
@@ -665,13 +762,16 @@ export default function OneOnOneChatPage() {
         />
 
         {/* Message Stream */}
-        <div className="flex-1 overflow-y-auto p-4 md:p-8 space-y-4 max-w-4xl mx-auto w-full">
+        <div className="mx-auto w-full max-w-4xl flex-1 space-y-4 overflow-y-auto p-4 md:p-8">
           {activeMessages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
-              <Brain className="w-10 h-10 text-[var(--color-accent)] opacity-60" />
-              <h2 className="font-display text-2xl text-[var(--color-ink)]">Begin Dialogue with {persona?.name || 'Persona'}</h2>
-              <p className="text-xs text-[var(--color-ink-muted)] leading-relaxed">
-                State your dilemma, question, or scenario below to receive structured analytical reflection.
+            <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center space-y-3 text-center">
+              <Brain className="h-10 w-10 text-[var(--color-accent)] opacity-60" />
+              <h2 className="font-display text-2xl text-[var(--color-ink)]">
+                Begin Dialogue with {persona?.name || 'Persona'}
+              </h2>
+              <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">
+                State your dilemma, question, or scenario below to receive structured analytical
+                reflection.
               </p>
             </div>
           ) : (
@@ -691,19 +791,28 @@ export default function OneOnOneChatPage() {
 
         {/* Full-window Drag & Drop Overlay (Gap 16.1) */}
         {isDragging && (
-          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center border-4 border-dashed border-[var(--color-accent)] text-white font-mono text-sm space-y-3 animate-in fade-in duration-150">
-            <UploadCloud className="w-12 h-12 text-[var(--color-accent)] animate-bounce" />
-            <span className="font-display text-2xl text-white">Drop files here to attach to chat</span>
-            <span className="text-xs text-white/70">Images (max 5MB), TXT/MD/CSV/JSON/PDF (max 1MB, total max 10MB)</span>
+          <div className="backdrop-blur-xs animate-in fade-in fixed inset-0 z-50 flex flex-col items-center justify-center space-y-3 border-4 border-dashed border-[var(--color-accent)] bg-black/70 font-mono text-sm text-white duration-150">
+            <UploadCloud className="h-12 w-12 animate-bounce text-[var(--color-accent)]" />
+            <span className="font-display text-2xl text-white">
+              Drop files here to attach to chat
+            </span>
+            <span className="text-xs text-white/70">
+              Images (max 5MB), TXT/MD/CSV/JSON/PDF (max 1MB, total max 10MB)
+            </span>
           </div>
         )}
 
         {/* Header toolbar */}
         {/* Attachment Error / Compatibility Warning Toast (Gap 16.3 & 16.5) */}
         {attachmentError && (
-          <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 text-amber-500 text-xs font-mono flex items-center justify-between">
+          <div className="flex items-center justify-between border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 font-mono text-xs text-amber-500">
             <span>{attachmentError}</span>
-            <button onClick={() => setAttachmentError(null)} className="text-amber-500 hover:text-white text-xs px-1">✕</button>
+            <button
+              onClick={() => setAttachmentError(null)}
+              className="px-1 text-xs text-amber-500 hover:text-white"
+            >
+              ✕
+            </button>
           </div>
         )}
 
@@ -715,16 +824,19 @@ export default function OneOnOneChatPage() {
         />
 
         {/* Input Bar */}
-        <form onSubmit={handleSend} className="p-4 border-t border-[var(--color-border-hairline)] bg-[var(--color-paper-2)]">
-          <div className="max-w-3xl mx-auto relative flex items-center gap-2">
+        <form
+          onSubmit={handleSend}
+          className="border-t border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] p-4"
+        >
+          <div className="relative mx-auto flex max-w-3xl items-center gap-2">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               aria-label="Attach file"
-              className="p-2 text-[var(--color-ink-muted)] hover:text-[var(--color-accent)] rounded focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] transition-colors shrink-0"
+              className="shrink-0 rounded p-2 text-[var(--color-ink-muted)] transition-colors hover:text-[var(--color-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
               title="Attach File (Images, TXT, MD, CSV, PDF)"
             >
-              <Paperclip className="w-5 h-5" />
+              <Paperclip className="h-5 w-5" />
             </button>
             <input
               type="file"
@@ -735,7 +847,7 @@ export default function OneOnOneChatPage() {
               className="hidden"
             />
 
-            <div className="flex-1 relative flex items-center">
+            <div className="relative flex flex-1 items-center">
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -747,7 +859,7 @@ export default function OneOnOneChatPage() {
                 }}
                 placeholder={`Ask ${persona?.name || 'persona'} to analyze your dilemma... (Shift+Enter for new line)`}
                 rows={2}
-                className="w-full pr-12 pl-4 py-3 text-sm bg-[var(--color-paper)] border border-[var(--color-border)] rounded-[var(--radius-md)] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-focus)] focus:ring-1 focus:ring-[var(--color-focus)] resize-none"
+                className="w-full resize-none rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-paper)] py-3 pl-4 pr-12 text-sm text-[var(--color-ink)] focus:border-[var(--color-focus)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
               />
               <button
                 type={isStreaming ? 'button' : 'submit'}
@@ -759,9 +871,9 @@ export default function OneOnOneChatPage() {
                 }}
                 disabled={!input.trim() && stagedFiles.length === 0 && !isStreaming}
                 aria-label={isStreaming ? 'Stop generation' : 'Send message'}
-                className="absolute right-3 p-2 bg-[var(--color-accent)] text-white rounded-[var(--radius-sm)] hover:bg-[var(--color-accent-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)] active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
+                className="absolute right-3 rounded-[var(--radius-sm)] bg-[var(--color-accent)] p-2 text-white transition-all hover:bg-[var(--color-accent-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
               >
-                {isStreaming ? <Square className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+                {isStreaming ? <Square className="h-4 w-4" /> : <Send className="h-4 w-4" />}
               </button>
             </div>
           </div>
