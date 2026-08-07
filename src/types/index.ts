@@ -156,6 +156,8 @@ export interface CouncilPhaseRecord {
   promptTokens?: number;
   completionTokens?: number;
   errorDetails?: string;
+  /** Set only for the single schema-only correction of an earlier final stance. */
+  repairOfRecordId?: string;
   startedAt?: number;
   completedAt?: number;
 }
@@ -179,4 +181,9 @@ export interface CouncilRun {
   createdAt: number;
   updatedAt: number;
   completedAt?: number;
+  /** Browser-tab lease that prevents duplicate paid calls after a second tab opens the same run. */
+  lease?: {
+    ownerId: string;
+    expiresAt: number;
+  };
 }

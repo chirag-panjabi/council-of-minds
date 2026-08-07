@@ -95,113 +95,180 @@ export async function executeBackupRestore(
 
   if (!manifest || !manifest.data) return { personasRestored, chatsRestored, groupsRestored };
 
-  const existingPersonas = await db.personas.toArray();
-  const existingChats = await db.chats.toArray();
-  const existingGroups = await db.groups.toArray();
-  const existingCouncilRuns = await db.councilRuns.toArray();
+  const [
+    existingPersonas,
+    existingChats,
+    existingGroups,
+    existingMessages,
+    existingUsage,
+    existingRuns,
+  ] = await Promise.all([
+    db.personas.toArray(),
+    db.chats.toArray(),
+    db.groups.toArray(),
+    db.messages.toArray(),
+    db.usage.toArray(),
+    db.councilRuns.toArray(),
+  ]);
+  const existingPersonaIds = new Set(existingPersonas.map((item) => item.id));
+  const existingChatIds = new Set(existingChats.map((item) => item.id));
+  const existingGroupIds = new Set(existingGroups.map((item) => item.id));
+  const existingMessageIds = new Set(existingMessages.map((item) => item.id));
+  const existingUsageIds = new Set(existingUsage.map((item) => item.id));
+  const existingRunIds = new Set(existingRuns.map((item) => item.id));
+  const existingMessageChatIds = new Map(existingMessages.map((item) => [item.id, item.chatId]));
+  const existingUsageChatIds = new Map(existingUsage.map((item) => [item.id, item.chatId]));
+  const existingRunChatIds = new Map(existingRuns.map((item) => [item.id, item.chatId]));
+  const makeImportedId = (prefix: string) =>
+    `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-  const existingPersonaIds = new Set(existingPersonas.map((p) => p.id));
-  const existingChatIds = new Set(existingChats.map((c) => c.id));
-  const existingGroupIds = new Set(existingGroups.map((g) => g.id));
-  const existingCouncilRunIds = new Set(existingCouncilRuns.map((run) => run.id));
-  const restoredChatIdMap = new Map<string, string>();
-
-  // 1. Restore Personas
-  if (options.restorePersonas && manifest.data.personas) {
-    for (const p of manifest.data.personas) {
-      const exists = existingPersonaIds.has(p.id);
-      if (exists && options.conflictStrategy === 'skip') continue;
-
-      let toSave = { ...p };
-      if (exists && options.conflictStrategy === 'duplicate') {
-        toSave.id = 'custom-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4);
-        toSave.name = `${p.name} (Imported)`;
-      }
-
-      await db.personas.put(toSave);
-      personasRestored++;
-    }
-  }
-
-  // 2. Restore Chats & Messages
-  if (options.restoreChats && manifest.data.chats) {
-    for (const c of manifest.data.chats) {
-      const exists = existingChatIds.has(c.id);
-      if (exists && options.conflictStrategy === 'skip') continue;
-
-      let toSaveChat = { ...c };
-      if (exists && options.conflictStrategy === 'duplicate') {
-        const newChatId = 'c-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4);
-        toSaveChat.id = newChatId;
-        toSaveChat.title = `${c.title || 'Chat'} (Imported)`;
-        restoredChatIdMap.set(c.id, newChatId);
-
-        // Remap messages to new chat ID
-        if (manifest.data.messages) {
-          const sessionMsgs = manifest.data.messages.filter((m) => m.chatId === c.id);
-          for (const m of sessionMsgs) {
-            await db.messages.put({
-              ...m,
-              id: 'msg-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
-              chatId: newChatId,
-            });
-          }
-        }
-      } else {
-        // Direct put or replace
-        if (manifest.data.messages) {
-          const sessionMsgs = manifest.data.messages.filter((m) => m.chatId === c.id);
-          for (const m of sessionMsgs) {
-            await db.messages.put(m);
-          }
+  await db.transaction(
+    'rw',
+    [db.personas, db.groups, db.chats, db.messages, db.attachments, db.usage, db.councilRuns],
+    async () => {
+      if (options.restorePersonas) {
+        for (const persona of manifest.data.personas || []) {
+          const exists = existingPersonaIds.has(persona.id);
+          if (exists && options.conflictStrategy === 'skip') continue;
+          const restoredPersona =
+            exists && options.conflictStrategy === 'duplicate'
+              ? {
+                  ...persona,
+                  id: makeImportedId('custom'),
+                  name: `${persona.name} (Imported)`,
+                }
+              : persona;
+          await db.personas.put(restoredPersona);
+          existingPersonaIds.add(restoredPersona.id);
+          personasRestored++;
         }
       }
 
-      await db.chats.put(toSaveChat);
-      chatsRestored++;
-    }
+      const chatIdMap = new Map<string, string>();
+      const messages = manifest.data.messages || [];
+      const runs = manifest.data.councilRuns || [];
 
-    // Restore Council protocol records only with their parent chat sessions.
-    for (const run of manifest.data.councilRuns || []) {
-      const targetChatId = restoredChatIdMap.get(run.chatId) || run.chatId;
-      if (!targetChatId) continue;
-      const exists = existingCouncilRunIds.has(run.id);
-      if (exists && options.conflictStrategy === 'skip') continue;
-      const restoredRun: CouncilRun = {
-        ...run,
-        id:
-          exists && options.conflictStrategy === 'duplicate'
-            ? 'run-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4)
-            : run.id,
-        chatId: targetChatId,
-      };
-      await db.councilRuns.put(restoredRun);
-    }
-  }
+      if (options.restoreChats) {
+        for (const chat of manifest.data.chats || []) {
+          const exists = existingChatIds.has(chat.id);
+          if (exists && options.conflictStrategy === 'skip') continue;
+          const duplicate = exists && options.conflictStrategy === 'duplicate';
+          const targetChatId = duplicate ? makeImportedId('chat') : chat.id;
+          chatIdMap.set(chat.id, targetChatId);
 
-  // 3. Restore Groups
-  if (options.restoreGroups && manifest.data.groups) {
-    for (const g of manifest.data.groups) {
-      const exists = existingGroupIds.has(g.id);
-      if (exists && options.conflictStrategy === 'skip') continue;
+          if (exists && options.conflictStrategy === 'replace') {
+            const currentMessages = await db.messages.where('chatId').equals(chat.id).toArray();
+            const currentMessageIds = currentMessages.map((message) => message.id);
+            if (currentMessageIds.length) {
+              await db.attachments.where('messageId').anyOf(currentMessageIds).delete();
+            }
+            await db.messages.where('chatId').equals(chat.id).delete();
+            await db.usage.where('chatId').equals(chat.id).delete();
+            await db.councilRuns.where('chatId').equals(chat.id).delete();
+          }
 
-      let toSaveGroup = { ...g };
-      if (exists && options.conflictStrategy === 'duplicate') {
-        toSaveGroup.id = 'group-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4);
-        toSaveGroup.name = `${g.name} (Imported)`;
+          await db.chats.put({
+            ...chat,
+            id: targetChatId,
+            title: duplicate ? `${chat.title || 'Chat'} (Imported)` : chat.title,
+          });
+          existingChatIds.add(targetChatId);
+          chatsRestored++;
+        }
+
+        const runIdMap = new Map<string, string>();
+        for (const run of runs) {
+          const targetChatId = chatIdMap.get(run.chatId);
+          if (!targetChatId) continue;
+          const needsNewId =
+            targetChatId !== run.chatId ||
+            (existingRunIds.has(run.id) && existingRunChatIds.get(run.id) !== targetChatId);
+          const targetRunId = needsNewId ? makeImportedId('run') : run.id;
+          runIdMap.set(run.id, targetRunId);
+          existingRunIds.add(targetRunId);
+          existingRunChatIds.set(targetRunId, targetChatId);
+        }
+
+        const messageIdMap = new Map<string, string>();
+        for (const message of messages) {
+          const targetChatId = chatIdMap.get(message.chatId);
+          if (!targetChatId) continue;
+          const needsNewId =
+            targetChatId !== message.chatId ||
+            (existingMessageIds.has(message.id) &&
+              existingMessageChatIds.get(message.id) !== targetChatId);
+          const targetMessageId = needsNewId ? makeImportedId('msg') : message.id;
+          messageIdMap.set(message.id, targetMessageId);
+          await db.messages.put({
+            ...message,
+            id: targetMessageId,
+            chatId: targetChatId,
+            councilRunId: message.councilRunId
+              ? runIdMap.get(message.councilRunId) || message.councilRunId
+              : undefined,
+          });
+          existingMessageIds.add(targetMessageId);
+          existingMessageChatIds.set(targetMessageId, targetChatId);
+        }
+
+        for (const run of runs) {
+          const targetChatId = chatIdMap.get(run.chatId);
+          const targetRunId = runIdMap.get(run.id);
+          if (!targetChatId || !targetRunId) continue;
+          const restoredRun: CouncilRun = {
+            ...run,
+            id: targetRunId,
+            chatId: targetChatId,
+            lease: undefined,
+            phaseRecords: run.phaseRecords.map((record: CouncilRun['phaseRecords'][number]) => ({
+              ...record,
+              messageId: record.messageId
+                ? messageIdMap.get(record.messageId) || record.messageId
+                : undefined,
+            })),
+          };
+          await db.councilRuns.put(restoredRun);
+        }
+
+        for (const usage of manifest.data.usage || []) {
+          const targetChatId = chatIdMap.get(usage.chatId);
+          if (!targetChatId) continue;
+          const needsNewId =
+            targetChatId !== usage.chatId ||
+            (existingUsageIds.has(usage.id) && existingUsageChatIds.get(usage.id) !== targetChatId);
+          const targetUsageId = needsNewId ? makeImportedId('usage') : usage.id;
+          await db.usage.put({
+            ...usage,
+            id: targetUsageId,
+            chatId: targetChatId,
+            councilRunId: usage.councilRunId
+              ? runIdMap.get(usage.councilRunId) || usage.councilRunId
+              : undefined,
+          });
+          existingUsageIds.add(targetUsageId);
+          existingUsageChatIds.set(targetUsageId, targetChatId);
+        }
       }
 
-      await db.groups.put(toSaveGroup);
-      groupsRestored++;
-    }
-  }
-
-  // 4. Restore Usage
-  if (manifest.data.usage) {
-    for (const u of manifest.data.usage) {
-      await db.usage.put(u);
-    }
-  }
+      if (options.restoreGroups) {
+        for (const group of manifest.data.groups || []) {
+          const exists = existingGroupIds.has(group.id);
+          if (exists && options.conflictStrategy === 'skip') continue;
+          const restoredGroup =
+            exists && options.conflictStrategy === 'duplicate'
+              ? {
+                  ...group,
+                  id: makeImportedId('group'),
+                  name: `${group.name} (Imported)`,
+                }
+              : group;
+          await db.groups.put(restoredGroup);
+          existingGroupIds.add(restoredGroup.id);
+          groupsRestored++;
+        }
+      }
+    },
+  );
 
   return { personasRestored, chatsRestored, groupsRestored };
 }

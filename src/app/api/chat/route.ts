@@ -20,7 +20,8 @@ const FALLBACK_CHAINS: Record<string, string[]> = {
   'gemini-1.5-pro': ['gemini-2.5-flash', 'gemini-2.0-flash'],
 };
 
-function getModelCandidates(provider: string, primaryModel: string): string[] {
+function getModelCandidates(primaryModel: string, allowFallbacks: boolean): string[] {
+  if (!allowFallbacks) return [primaryModel];
   const fallbacks = FALLBACK_CHAINS[primaryModel] || [];
   const candidates = [primaryModel, ...fallbacks];
 
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest) {
     const apiKey = req.headers.get('x-api-key');
     const body = await req.json();
     const { model: requestedModel = 'default', messages, systemPrompt, temperature = 0.7 } = body;
+    const allowFallbacks = body.allowFallbacks !== false;
     const requestedMaxOutputTokens = Number(body.maxOutputTokens);
     const maxOutputTokens = Number.isFinite(requestedMaxOutputTokens)
       ? Math.min(Math.max(Math.floor(requestedMaxOutputTokens), 64), 16384)
@@ -60,9 +62,26 @@ export async function POST(req: NextRequest) {
       requestedModel === 'mock-dialectic' ||
       requestedModel?.startsWith('mock/')
     ) {
+      const mockPrompt = String(messages?.[messages.length - 1]?.content || '');
+      const candidateIds = Array.from(
+        mockPrompt.matchAll(/^\s*-\s*([a-z0-9_-]+):/gim),
+        (match) => match[1],
+      );
+      const mockCandidate = candidateIds[0] || 'abstain';
+      const mockStance = `STANCE: ${mockCandidate}\nCONFIDENCE: medium\nDEALBREAKER: no`;
+      const responseText = /one-time schema repair/i.test(mockPrompt)
+        ? mockStance
+        : /Phase 1: independent analysis/i.test(mockPrompt)
+          ? 'Restatement: A mock independent analysis.\nAlternative framing: Test the smallest reversible action.\nFacts and assumptions: This is a deterministic dry run.\nAnalysis: Compare risk and reversibility.\nRecommendation: Run a bounded pilot.\nWhat would change my mind: Evidence of unacceptable downside.\nConfidence: medium.'
+          : /Phase 2: anonymous cross-examination/i.test(mockPrompt)
+            ? `Challenge: Member A needs a measurable downside test.\nStrengthen or concede: Member B correctly prioritizes reversibility.\nNew contribution: Define a stop condition.\nPosition update: Unchanged.\nEvidence type: heuristic.${/STANCE:/i.test(mockPrompt) ? `\n${mockStance}` : ''}`
+            : /Phase 3: final position/i.test(mockPrompt)
+              ? `Choose the reversible option.\n${mockStance}`
+              : /Decision status:/i.test(mockPrompt)
+                ? 'Decision status: supported.\nUnresolved questions: Validate the pilot metric.\nAgreements and live disagreements: Reversibility is preferred; scale remains uncertain.\nTrade-offs and acceptable compromises: Trade speed for bounded exposure.\nRecommendation or decision options: Run the pilot.\nKill criteria: If the metric misses target by the deadline, reconsider the pilot.\nOne concrete next step with an owner and artifact: Owner: operator. Artifact: pilot brief.\nReliability notes: Mock seats completed deterministically.'
+                : `[Mock Dialectic Stream] Synthetic response generated for offline dry-run testing. Persona active for model target '${requestedModel}'.`;
       const mockStream = new ReadableStream({
         async start(controller) {
-          const responseText = `[Mock Dialectic Stream] Synthetic response generated for offline dry-run testing. Persona active for model target '${requestedModel}'. Zero-API-key simulation completed successfully.`;
           const words = responseText.split(' ');
           for (const word of words) {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: word + ' ' })}\n\n`));
@@ -182,7 +201,7 @@ export async function POST(req: NextRequest) {
 
     // 1. OpenAI Provider
     if (provider === 'openai') {
-      const candidates = getModelCandidates('openai', requestedModel || 'gpt-4o');
+      const candidates = getModelCandidates(requestedModel || 'gpt-4o', allowFallbacks);
       let lastErrorText = '';
       let lastStatus = 500;
 
@@ -283,8 +302,8 @@ export async function POST(req: NextRequest) {
     // 2. Anthropic Provider
     if (provider === 'anthropic') {
       const candidates = getModelCandidates(
-        'anthropic',
         requestedModel || 'claude-3-5-sonnet-20241022',
+        allowFallbacks,
       );
       const anthropicMessages = messages.map((m: any) => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
@@ -386,7 +405,7 @@ export async function POST(req: NextRequest) {
 
     // 3. Gemini Provider
     if (provider === 'gemini') {
-      const candidates = getModelCandidates('gemini', requestedModel || 'gemini-2.5-flash');
+      const candidates = getModelCandidates(requestedModel || 'gemini-2.5-flash', allowFallbacks);
       const contents = messages.map((m: any) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
         parts: [{ text: m.content }],
@@ -486,7 +505,7 @@ export async function POST(req: NextRequest) {
     // 4. Ollama Local Provider
     if (provider === 'ollama') {
       const ollamaUrl = req.headers.get('x-ollama-url') || 'http://localhost:11434';
-      const candidates = getModelCandidates('ollama', requestedModel || 'llama3');
+      const candidates = getModelCandidates(requestedModel || 'llama3', allowFallbacks);
       let lastErrorText = '';
       let lastStatus = 500;
 

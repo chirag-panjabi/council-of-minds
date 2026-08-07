@@ -46,6 +46,10 @@ interface GuidedCouncilWorkspaceProps {
 type SeatRouting = { provider: ModelProvider; model: string };
 
 const CLOUD_PROVIDERS: ModelProvider[] = ['openai', 'anthropic', 'gemini', 'openrouter'];
+const GUIDED_MIN_SEATS = 2;
+const GUIDED_MAX_SEATS = 4;
+const RUN_LEASE_DURATION_MS = 90_000;
+const RUN_LEASE_RENEWAL_MS = 25_000;
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -126,7 +130,7 @@ export function GuidedCouncilWorkspace({
   personas,
   initialQuestion,
 }: GuidedCouncilWorkspaceProps) {
-  const latestRun = useLiveQuery(async () => {
+  const persistedLatestRun = useLiveQuery(async () => {
     const runs = await db.councilRuns.where('chatId').equals(chatId).toArray();
     return runs.sort((a, b) => b.updatedAt - a.updatedAt)[0];
   }, [chatId]);
@@ -139,6 +143,10 @@ export function GuidedCouncilWorkspace({
     if (typeof window === 'undefined') return 'gpt-4o';
     return localStorage.getItem('framework-engine:default-model') || 'gpt-4o';
   }, []);
+  const defaultRouting = useMemo<SeatRouting>(
+    () => ({ provider: inferProvider(defaultModel, defaultProvider), model: defaultModel }),
+    [defaultModel, defaultProvider],
+  );
 
   const startingPanel = useMemo(
     () =>
@@ -157,12 +165,46 @@ export function GuidedCouncilWorkspace({
   const [successMeasures, setSuccessMeasures] = useState('');
   const [deadline, setDeadline] = useState('');
   const [candidateText, setCandidateText] = useState('');
+  const [supportingMaterial, setSupportingMaterial] = useState('');
+  const [isIncognito, setIsIncognito] = useState(false);
   const [routingByPersona, setRoutingByPersona] = useState<Record<string, SeatRouting>>({});
   const [configurationError, setConfigurationError] = useState<string | null>(null);
   const [egressOpen, setEgressOpen] = useState(false);
   const [runConfirmationOpen, setRunConfirmationOpen] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const runnerRef = useRef(false);
+  const runnerIdRef = useRef<string | null>(null);
+  const incognitoRunRef = useRef<CouncilRun | null>(null);
+  const [incognitoRun, setIncognitoRun] = useState<CouncilRun | undefined>();
+  const leaseTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  if (!runnerIdRef.current) runnerIdRef.current = makeId('runner');
+  const latestRun = incognitoRun || persistedLatestRun;
+
+  const resolveRouting = useCallback(
+    (personaId: string): SeatRouting => routingByPersona[personaId] || defaultRouting,
+    [defaultRouting, routingByPersona],
+  );
+
+  const isInMemoryRun = useCallback((runId: string) => incognitoRunRef.current?.id === runId, []);
+
+  const readRun = useCallback(
+    async (runId: string) =>
+      isInMemoryRun(runId) ? incognitoRunRef.current : db.councilRuns.get(runId),
+    [isInMemoryRun],
+  );
+
+  const writeRun = useCallback(
+    async (run: CouncilRun) => {
+      if (isInMemoryRun(run.id)) {
+        incognitoRunRef.current = run;
+        setIncognitoRun(run);
+        return;
+      }
+      await db.councilRuns.put(run);
+    },
+    [isInMemoryRun],
+  );
 
   const panel = useMemo(
     () => personas.filter((persona) => panelIds.includes(persona.id)),
@@ -207,15 +249,12 @@ export function GuidedCouncilWorkspace({
       const next = { ...previous };
       [...panel, ...(chair ? [chair] : [])].forEach((persona) => {
         if (!next[persona.id]) {
-          next[persona.id] = {
-            provider: inferProvider(defaultModel, defaultProvider),
-            model: defaultModel,
-          };
+          next[persona.id] = defaultRouting;
         }
       });
       return next;
     });
-  }, [chair, defaultModel, defaultProvider, panel]);
+  }, [chair, defaultRouting, panel]);
 
   useEffect(() => {
     if (!latestRun || latestRun.status !== 'running' || runnerRef.current) return;
@@ -224,14 +263,78 @@ export function GuidedCouncilWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latestRun?.id, latestRun?.status]);
 
-  const updateRun = useCallback(async (runId: string, updater: (run: CouncilRun) => CouncilRun) => {
-    const current = await db.councilRuns.get(runId);
-    if (!current) return undefined;
-    const next = updater(current);
-    next.updatedAt = Date.now();
-    await db.councilRuns.put(next);
-    return next;
-  }, []);
+  useEffect(() => {
+    if (!runConfirmationOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setRunConfirmationOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [runConfirmationOpen]);
+
+  const updateRun = useCallback(
+    async (runId: string, updater: (run: CouncilRun) => CouncilRun) => {
+      const current = await readRun(runId);
+      if (!current) return undefined;
+      const next = updater(current);
+      next.updatedAt = Date.now();
+      await writeRun(next);
+      return next;
+    },
+    [readRun, writeRun],
+  );
+
+  const claimRunLease = useCallback(
+    async (runId: string) => {
+      if (isInMemoryRun(runId)) return true;
+      const ownerId = runnerIdRef.current!;
+      return db.transaction('rw', db.councilRuns, async () => {
+        const run = await db.councilRuns.get(runId);
+        const now = Date.now();
+        if (!run || run.status !== 'running') return false;
+        if (run.lease && run.lease.ownerId !== ownerId && run.lease.expiresAt > now) {
+          return false;
+        }
+        await db.councilRuns.put({
+          ...run,
+          lease: { ownerId, expiresAt: now + RUN_LEASE_DURATION_MS },
+          updatedAt: now,
+        });
+        return true;
+      });
+    },
+    [isInMemoryRun],
+  );
+
+  const renewRunLease = useCallback(
+    async (runId: string) => {
+      if (isInMemoryRun(runId)) return;
+      const ownerId = runnerIdRef.current!;
+      await db.transaction('rw', db.councilRuns, async () => {
+        const run = await db.councilRuns.get(runId);
+        if (!run || run.lease?.ownerId !== ownerId) return;
+        await db.councilRuns.put({
+          ...run,
+          lease: { ownerId, expiresAt: Date.now() + RUN_LEASE_DURATION_MS },
+          updatedAt: Date.now(),
+        });
+      });
+    },
+    [isInMemoryRun],
+  );
+
+  const releaseRunLease = useCallback(
+    async (runId: string) => {
+      if (isInMemoryRun(runId)) return;
+      const ownerId = runnerIdRef.current!;
+      await db.transaction('rw', db.councilRuns, async () => {
+        const run = await db.councilRuns.get(runId);
+        if (!run || run.lease?.ownerId !== ownerId) return;
+        await db.councilRuns.put({ ...run, lease: undefined, updatedAt: Date.now() });
+      });
+    },
+    [isInMemoryRun],
+  );
 
   const updatePhaseRecord = useCallback(
     async (runId: string, recordId: string, patch: Partial<CouncilPhaseRecord>) => {
@@ -250,11 +353,14 @@ export function GuidedCouncilWorkspace({
       runId: string,
       phase: CouncilPhaseRecord['phase'],
       seat: CouncilSeatSnapshot,
-      promptOverride?: Pick<CouncilPhaseRecord, 'systemPrompt' | 'userPrompt'>,
+      promptOverride?: Pick<CouncilPhaseRecord, 'systemPrompt' | 'userPrompt'> & {
+        repairOfRecordId?: string;
+      },
     ): Promise<'completed' | 'failed' | 'cancelled' | 'blocked'> => {
-      const current = await db.councilRuns.get(runId);
+      const current = await readRun(runId);
       if (!current || current.status !== 'running') return 'blocked';
       if (current.budget.used >= current.budget.limit) return 'blocked';
+      const persistTranscript = !isInMemoryRun(runId);
 
       const { systemPrompt, userPrompt } =
         promptOverride || compileCouncilPrompt(current, phase, seat);
@@ -272,6 +378,7 @@ export function GuidedCouncilWorkspace({
         userPrompt,
         output: '',
         messageId,
+        repairOfRecordId: promptOverride?.repairOfRecordId,
         startedAt: now,
       };
       const pendingMessage: ChatMessage = {
@@ -293,7 +400,7 @@ export function GuidedCouncilWorkspace({
         budget: { ...run.budget, used: run.budget.used + 1 },
         phaseRecords: [...run.phaseRecords, record],
       }));
-      await db.messages.add(pendingMessage);
+      if (persistTranscript) await db.messages.add(pendingMessage);
 
       let fullContent = '';
       let promptTokens = 0;
@@ -322,6 +429,7 @@ export function GuidedCouncilWorkspace({
             systemPrompt,
             messages: [{ role: 'user', content: userPrompt }],
             maxOutputTokens: outputLimitForPhase(phase),
+            allowFallbacks: false,
           }),
           signal: abortControllerRef.current.signal,
         });
@@ -354,13 +462,13 @@ export function GuidedCouncilWorkspace({
           }
 
           const displayContent = cleanSpeakerPrefix(fullContent).trim() || 'Thinking…';
-          await db.messages.update(messageId, { content: displayContent });
+          if (persistTranscript) await db.messages.update(messageId, { content: displayContent });
           await updatePhaseRecord(runId, recordId, { output: displayContent });
         }
 
         const output =
           cleanSpeakerPrefix(fullContent).trim() || 'No content generated by the model.';
-        await db.messages.update(messageId, { content: output });
+        if (persistTranscript) await db.messages.update(messageId, { content: output });
         await updatePhaseRecord(runId, recordId, {
           status: 'completed',
           output,
@@ -369,16 +477,17 @@ export function GuidedCouncilWorkspace({
           completedAt: Date.now(),
         });
         if (promptTokens || completionTokens) {
-          await db.usage.add({
-            id: makeId('usage'),
-            chatId: current.chatId,
-            personaId: seat.personaId,
-            councilRunId: current.id,
-            model: seat.model,
-            promptTokens,
-            completionTokens,
-            timestamp: Date.now(),
-          });
+          if (persistTranscript)
+            await db.usage.add({
+              id: makeId('usage'),
+              chatId: current.chatId,
+              personaId: seat.personaId,
+              councilRunId: current.id,
+              model: seat.model,
+              promptTokens,
+              completionTokens,
+              timestamp: Date.now(),
+            });
         }
         return 'completed';
       } catch (error: any) {
@@ -386,11 +495,13 @@ export function GuidedCouncilWorkspace({
         const content = isAborted
           ? '(Turn stopped by user)'
           : `Provider request failed: ${(error?.message || 'Unknown error').slice(0, 180)}`;
-        await db.messages.update(messageId, {
-          content,
-          isError: !isAborted,
-          errorDetails: isAborted ? undefined : error?.message,
-        });
+        if (persistTranscript) {
+          await db.messages.update(messageId, {
+            content,
+            isError: !isAborted,
+            errorDetails: isAborted ? undefined : error?.message,
+          });
+        }
         await updatePhaseRecord(runId, recordId, {
           status: isAborted ? 'cancelled' : 'failed',
           output: content,
@@ -402,16 +513,24 @@ export function GuidedCouncilWorkspace({
         abortControllerRef.current = null;
       }
     },
-    [updatePhaseRecord, updateRun],
+    [isInMemoryRun, readRun, updatePhaseRecord, updateRun],
   );
 
   const executeRun = useCallback(
     async (runId: string) => {
       if (runnerRef.current) return;
       runnerRef.current = true;
+      if (!(await claimRunLease(runId))) {
+        setConfigurationError('This Council run is already active in another browser tab.');
+        runnerRef.current = false;
+        return;
+      }
+      leaseTimerRef.current = setInterval(() => {
+        void renewRunLease(runId);
+      }, RUN_LEASE_RENEWAL_MS);
       try {
         while (true) {
-          const current = await db.councilRuns.get(runId);
+          const current = await readRun(runId);
           if (!current || current.status !== 'running') break;
           if (current.phase === 'complete') {
             await updateRun(runId, (run) => ({
@@ -429,8 +548,9 @@ export function GuidedCouncilWorkspace({
           const phase = current.phase;
           const seats = phase === 'chair' ? [current.chair] : current.seats;
           let shouldPause = false;
+          let terminalFailure = false;
           for (const seat of seats) {
-            const refreshed = await db.councilRuns.get(runId);
+            const refreshed = await readRun(runId);
             if (!refreshed || refreshed.status !== 'running') {
               shouldPause = true;
               break;
@@ -441,8 +561,19 @@ export function GuidedCouncilWorkspace({
             const isFinalStancePhase =
               refreshed.decisionBrief.candidates?.length &&
               (phase === 'phase_3' || (phase === 'phase_2' && refreshed.mode === 'guided_quick'));
+            const candidateIds = refreshed.decisionBrief.candidates?.map(
+              (candidate) => candidate.id,
+            );
+            const repairSourceId = prior?.repairOfRecordId || prior?.id;
+            const hasUsedRepair = Boolean(
+              repairSourceId &&
+              refreshed.phaseRecords.some((record) => record.repairOfRecordId === repairSourceId),
+            );
             const needsStanceRepair = Boolean(
-              isFinalStancePhase && prior?.status === 'completed' && !parseStance(prior.output),
+              isFinalStancePhase &&
+              prior?.status === 'completed' &&
+              !parseStance(prior.output, candidateIds) &&
+              !hasUsedRepair,
             );
             if (prior && isTerminalRecordStatus(prior.status) && !needsStanceRepair) continue;
             if (prior?.status === 'running') {
@@ -455,9 +586,15 @@ export function GuidedCouncilWorkspace({
               needsStanceRepair && prior
                 ? {
                     systemPrompt: prior.systemPrompt,
-                    userPrompt: buildRepairPrompt('STANCE, CONFIDENCE, and DEALBREAKER'),
+                    userPrompt: buildRepairPrompt(
+                      refreshed,
+                      prior.output,
+                      'STANCE, CONFIDENCE, and DEALBREAKER',
+                    ),
+                    repairOfRecordId: repairSourceId,
                   }
                 : undefined;
+            const isRepair = Boolean(repairPrompt);
             const result = await executeSeat(
               runId,
               phase as CouncilPhaseRecord['phase'],
@@ -468,29 +605,71 @@ export function GuidedCouncilWorkspace({
               shouldPause = true;
               break;
             }
+            if (result === 'failed' && phase === 'chair') {
+              await updateRun(runId, (run) => ({ ...run, status: 'failed' }));
+              shouldPause = true;
+              terminalFailure = true;
+              break;
+            }
+            if (isRepair) {
+              // A repair is a separately approved, budgeted inference. Pause again so the
+              // user retains that approval boundary if more than one seat needs correction.
+              shouldPause = true;
+              break;
+            }
           }
           if (shouldPause) {
+            if (terminalFailure) break;
+            const latest = await readRun(runId);
+            if (!latest || latest.status === 'cancelled') break;
             await updateRun(runId, (run) => ({ ...run, status: 'paused' }));
             break;
           }
 
-          const afterPhase = await db.councilRuns.get(runId);
+          const afterPhase = await readRun(runId);
           if (!afterPhase || afterPhase.status !== 'running') break;
           const mustValidateStances =
             afterPhase.decisionBrief.candidates?.length &&
             (afterPhase.phase === 'phase_3' ||
               (afterPhase.phase === 'phase_2' && afterPhase.mode === 'guided_quick'));
-          const hasMalformedStance =
-            mustValidateStances &&
-            afterPhase.seats.some((seat) => {
-              const latest = [...afterPhase.phaseRecords]
-                .reverse()
-                .find((record) => record.phase === afterPhase.phase && record.seatId === seat.id);
-              return latest?.status === 'completed' && !parseStance(latest.output);
-            });
-          if (hasMalformedStance && afterPhase.budget.used < afterPhase.budget.limit) {
+          const malformedStances = mustValidateStances
+            ? afterPhase.seats
+                .map((seat) => {
+                  const latest = [...afterPhase.phaseRecords]
+                    .reverse()
+                    .find(
+                      (record) => record.phase === afterPhase.phase && record.seatId === seat.id,
+                    );
+                  return { seat, record: latest };
+                })
+                .filter(
+                  ({ record }) =>
+                    record?.status === 'completed' &&
+                    !parseStance(
+                      record.output,
+                      afterPhase.decisionBrief.candidates?.map((candidate) => candidate.id),
+                    ),
+                )
+            : [];
+          const repairableStances = malformedStances.filter(({ record }) => {
+            const sourceId = record?.repairOfRecordId || record?.id;
+            return Boolean(
+              sourceId &&
+              !afterPhase.phaseRecords.some((candidate) => candidate.repairOfRecordId === sourceId),
+            );
+          });
+          if (repairableStances.length && afterPhase.budget.used < afterPhase.budget.limit) {
             await updateRun(runId, (run) => ({ ...run, status: 'paused' }));
             break;
+          }
+          for (const { record } of malformedStances) {
+            if (!record) continue;
+            await updatePhaseRecord(runId, record.id, {
+              status: 'failed',
+              errorDetails:
+                'Final stance was not parseable against the supplied candidates and no further repair is available.',
+              completedAt: Date.now(),
+            });
           }
           const next = nextGuidedPhase(afterPhase.mode, afterPhase.phase);
           if (next === 'complete') {
@@ -505,10 +684,13 @@ export function GuidedCouncilWorkspace({
           await updateRun(runId, (run) => ({ ...run, phase: next }));
         }
       } finally {
+        if (leaseTimerRef.current) clearInterval(leaseTimerRef.current);
+        leaseTimerRef.current = null;
+        await releaseRunLease(runId);
         runnerRef.current = false;
       }
     },
-    [executeSeat, updateRun],
+    [claimRunLease, executeSeat, readRun, releaseRunLease, renewRunLease, updateRun],
   );
 
   const persistSessionSetup = useCallback(
@@ -536,8 +718,8 @@ export function GuidedCouncilWorkspace({
         setConfigurationError('Add the decision or question the council should analyse.');
         return;
       }
-      if (panel.length < 2) {
-        setConfigurationError('Guided Deliberation requires at least two deliberators.');
+      if (panel.length < GUIDED_MIN_SEATS || panel.length > GUIDED_MAX_SEATS) {
+        setConfigurationError('Guided Deliberation requires between two and four deliberators.');
         return;
       }
       if (!chair || panel.some((seat) => seat.id === chair.id)) {
@@ -555,7 +737,7 @@ export function GuidedCouncilWorkspace({
       const missingKeyProviders = Array.from(
         new Set(
           selectedPeople
-            .map((person) => routingByPersona[person.id]?.provider)
+            .map((person) => resolveRouting(person.id).provider)
             .filter(
               (provider): provider is ModelProvider =>
                 Boolean(provider) && CLOUD_PROVIDERS.includes(provider),
@@ -573,7 +755,7 @@ export function GuidedCouncilWorkspace({
       }
 
       const hasCloudSeat = selectedPeople.some((person) =>
-        CLOUD_PROVIDERS.includes(routingByPersona[person.id]?.provider),
+        CLOUD_PROVIDERS.includes(resolveRouting(person.id).provider),
       );
       const acknowledged =
         typeof window !== 'undefined' &&
@@ -588,29 +770,17 @@ export function GuidedCouncilWorkspace({
       }
 
       const now = Date.now();
-      const fallbackRouting = {
-        provider: inferProvider(defaultModel, defaultProvider),
-        model: defaultModel,
-      };
       const seats = panel.map((person, index) =>
-        buildSeatSnapshot(
-          person,
-          'deliberator',
-          routingByPersona[person.id] || fallbackRouting,
-          index,
-        ),
+        buildSeatSnapshot(person, 'deliberator', resolveRouting(person.id), index),
       );
-      const chairSeat = buildSeatSnapshot(
-        chair,
-        'chair',
-        routingByPersona[chair.id] || fallbackRouting,
-      );
+      const chairSeat = buildSeatSnapshot(chair, 'chair', resolveRouting(chair.id));
       const decisionBrief: CouncilDecisionBriefSnapshot = {
         question: question.trim(),
         objective: objective.trim() || undefined,
         constraints: constraints.trim() || undefined,
         successMeasures: successMeasures.trim() || undefined,
         deadline: deadline.trim() || undefined,
+        attachmentsSummary: supportingMaterial.trim() || undefined,
         candidates: parseCandidates(candidateText),
       };
       const run: CouncilRun = {
@@ -629,22 +799,27 @@ export function GuidedCouncilWorkspace({
         updatedAt: now,
       };
 
-      await persistSessionSetup(mode, callBudget, panelIds, chair.id);
-      await db.councilRuns.add(run);
-      await db.messages.add({
-        id: makeId('brief'),
-        chatId,
-        role: 'user',
-        content: `Guided decision brief\n\n${decisionBrief.question}${decisionBrief.objective ? `\n\nDesired outcome: ${decisionBrief.objective}` : ''}${decisionBrief.constraints ? `\n\nConstraints: ${decisionBrief.constraints}` : ''}`,
-        timestamp: now,
-        councilRunId: run.id,
-        councilPhase: 'setup',
-        isCouncilAudit: true,
-      });
-      await db.chats.update(chatId, {
-        title: `Council: ${decisionBrief.question.slice(0, 72)}`,
-        updatedAt: Date.now(),
-      });
+      if (isIncognito) {
+        incognitoRunRef.current = run;
+        setIncognitoRun(run);
+      } else {
+        await persistSessionSetup(mode, callBudget, panelIds, chair.id);
+        await db.councilRuns.add(run);
+        await db.messages.add({
+          id: makeId('brief'),
+          chatId,
+          role: 'user',
+          content: `Guided decision brief\n\n${decisionBrief.question}${decisionBrief.objective ? `\n\nDesired outcome: ${decisionBrief.objective}` : ''}${decisionBrief.constraints ? `\n\nConstraints: ${decisionBrief.constraints}` : ''}${decisionBrief.attachmentsSummary ? `\n\nSupporting material: ${decisionBrief.attachmentsSummary}` : ''}`,
+          timestamp: now,
+          councilRunId: run.id,
+          councilPhase: 'setup',
+          isCouncilAudit: true,
+        });
+        await db.chats.update(chatId, {
+          title: `Council: ${decisionBrief.question.slice(0, 72)}`,
+          updatedAt: Date.now(),
+        });
+      }
       void executeRun(run.id);
     },
     [
@@ -653,8 +828,6 @@ export function GuidedCouncilWorkspace({
       chair,
       constraints,
       deadline,
-      defaultModel,
-      defaultProvider,
       executeRun,
       mode,
       objective,
@@ -664,8 +837,10 @@ export function GuidedCouncilWorkspace({
       plan.fitsHardLimit,
       plan.plannedCalls,
       question,
-      routingByPersona,
+      resolveRouting,
       successMeasures,
+      supportingMaterial,
+      isIncognito,
     ],
   );
 
@@ -675,13 +850,21 @@ export function GuidedCouncilWorkspace({
     void executeRun(latestRun.id);
   };
 
-  const stopRun = () => abortControllerRef.current?.abort();
+  const pauseRun = () => abortControllerRef.current?.abort();
+
+  const cancelRun = async () => {
+    if (!latestRun) return;
+    await updateRun(latestRun.id, (run) => ({ ...run, status: 'cancelled' }));
+    abortControllerRef.current?.abort();
+  };
 
   const togglePanelSeat = (personaId: string) => {
     setPanelIds((current) =>
       current.includes(personaId)
         ? current.filter((id) => id !== personaId)
-        : [...current, personaId],
+        : current.length >= GUIDED_MAX_SEATS
+          ? current
+          : [...current, personaId],
     );
   };
 
@@ -695,9 +878,32 @@ export function GuidedCouncilWorkspace({
 
   const isRunning = latestRun?.status === 'running';
   const activeRun =
-    latestRun && latestRun.status !== 'completed' && latestRun.status !== 'cancelled'
+    latestRun &&
+    latestRun.status !== 'completed' &&
+    latestRun.status !== 'cancelled' &&
+    latestRun.status !== 'failed'
       ? latestRun
       : undefined;
+  const repairPending = Boolean(
+    activeRun?.status === 'paused' &&
+    activeRun.decisionBrief.candidates?.length &&
+    activeRun.seats.some((seat) => {
+      const finalPhase = activeRun.mode === 'guided_full' ? 'phase_3' : 'phase_2';
+      const latest = [...activeRun.phaseRecords]
+        .reverse()
+        .find((record) => record.phase === finalPhase && record.seatId === seat.id);
+      const sourceId = latest?.repairOfRecordId || latest?.id;
+      return Boolean(
+        latest?.status === 'completed' &&
+        !parseStance(
+          latest.output,
+          activeRun.decisionBrief.candidates?.map((candidate) => candidate.id),
+        ) &&
+        sourceId &&
+        !activeRun.phaseRecords.some((record) => record.repairOfRecordId === sourceId),
+      );
+    }),
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-paper)]">
@@ -715,7 +921,11 @@ export function GuidedCouncilWorkspace({
             </div>
           </div>
           {latestRun && (
-            <div className="rounded border border-[var(--color-border)] bg-[var(--color-paper)] px-3 py-1.5 font-mono text-[11px] text-[var(--color-ink-muted)]">
+            <div
+              className="rounded border border-[var(--color-border)] bg-[var(--color-paper)] px-3 py-1.5 font-mono text-[11px] text-[var(--color-ink-muted)]"
+              role="status"
+              aria-live="polite"
+            >
               {phaseLabel(latestRun.phase)} · {latestRun.budget.used}/{latestRun.budget.limit} calls
               used
             </div>
@@ -734,7 +944,11 @@ export function GuidedCouncilWorkspace({
                   anonymous challenge phase.
                 </p>
               </div>
+              <label htmlFor="guided-decision-question" className="sr-only">
+                Decision or question for the Council
+              </label>
               <textarea
+                id="guided-decision-question"
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
                 rows={3}
@@ -742,34 +956,54 @@ export function GuidedCouncilWorkspace({
                 className="w-full rounded border border-[var(--color-border)] bg-[var(--color-paper)] p-3 text-sm text-[var(--color-ink)] outline-none focus:border-[var(--color-focus)]"
               />
               <div className="grid gap-3 md:grid-cols-2">
+                <label className="sr-only" htmlFor="guided-objective">
+                  Desired outcome
+                </label>
                 <textarea
+                  id="guided-objective"
                   value={objective}
                   onChange={(event) => setObjective(event.target.value)}
                   rows={3}
                   placeholder="Desired outcome (optional)"
                   className="w-full rounded border border-[var(--color-border)] bg-[var(--color-paper)] p-3 text-sm text-[var(--color-ink)] outline-none focus:border-[var(--color-focus)]"
                 />
+                <label className="sr-only" htmlFor="guided-constraints">
+                  Constraints, facts, or non-negotiables
+                </label>
                 <textarea
+                  id="guided-constraints"
                   value={constraints}
                   onChange={(event) => setConstraints(event.target.value)}
                   rows={3}
                   placeholder="Constraints, facts, or non-negotiables (optional)"
                   className="w-full rounded border border-[var(--color-border)] bg-[var(--color-paper)] p-3 text-sm text-[var(--color-ink)] outline-none focus:border-[var(--color-focus)]"
                 />
+                <label className="sr-only" htmlFor="guided-success-measures">
+                  Success measures
+                </label>
                 <input
+                  id="guided-success-measures"
                   value={successMeasures}
                   onChange={(event) => setSuccessMeasures(event.target.value)}
                   placeholder="Success measures (optional)"
                   className="rounded border border-[var(--color-border)] bg-[var(--color-paper)] px-3 py-2 text-sm text-[var(--color-ink)] outline-none focus:border-[var(--color-focus)]"
                 />
+                <label className="sr-only" htmlFor="guided-deadline">
+                  Decision deadline
+                </label>
                 <input
+                  id="guided-deadline"
                   value={deadline}
                   onChange={(event) => setDeadline(event.target.value)}
                   placeholder="Decision deadline (optional)"
                   className="rounded border border-[var(--color-border)] bg-[var(--color-paper)] px-3 py-2 text-sm text-[var(--color-ink)] outline-none focus:border-[var(--color-focus)]"
                 />
               </div>
+              <label htmlFor="guided-candidates" className="sr-only">
+                Optional decision candidates
+              </label>
               <textarea
+                id="guided-candidates"
                 value={candidateText}
                 onChange={(event) => setCandidateText(event.target.value)}
                 rows={3}
@@ -782,6 +1016,17 @@ export function GuidedCouncilWorkspace({
                 Candidates enable an equal-seat tally. Without them, the Chair reports supported
                 options or a genuine split.
               </p>
+              <label htmlFor="guided-supporting-material" className="sr-only">
+                Supporting material for the Council
+              </label>
+              <textarea
+                id="guided-supporting-material"
+                value={supportingMaterial}
+                onChange={(event) => setSupportingMaterial(event.target.value)}
+                rows={3}
+                placeholder="Supporting material or source notes to include in the shared brief (optional)"
+                className="w-full rounded border border-[var(--color-border)] bg-[var(--color-paper)] p-3 text-sm text-[var(--color-ink)] outline-none focus:border-[var(--color-focus)]"
+              />
             </div>
           )}
 
@@ -814,6 +1059,12 @@ export function GuidedCouncilWorkspace({
                 <div className="flex items-center gap-2 rounded border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 className="h-4 w-4" /> Council verdict complete. Start another run
                   below to analyse a new decision.
+                </div>
+              )}
+              {latestRun.status === 'failed' && (
+                <div className="flex items-center gap-2 rounded border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">
+                  <AlertTriangle className="h-4 w-4" /> The Chair verdict failed. The recorded
+                  deliberation remains available for review.
                 </div>
               )}
             </div>
@@ -856,6 +1107,9 @@ export function GuidedCouncilWorkspace({
                         type="checkbox"
                         checked={panelIds.includes(persona.id)}
                         onChange={() => togglePanelSeat(persona.id)}
+                        disabled={
+                          !panelIds.includes(persona.id) && panelIds.length >= GUIDED_MAX_SEATS
+                        }
                       />
                       <span className="min-w-0 truncate text-[var(--color-ink)]">
                         {persona.name}
@@ -900,9 +1154,22 @@ export function GuidedCouncilWorkspace({
                 </div>
                 <p className="mt-1">
                   {plan.deliberatorCalls} deliberator calls + 1 independent Chair. Repairs use spare
-                  budget only.
+                  budget only ({Math.max(0, callBudget - plan.plannedCalls)} remaining).
                 </p>
               </div>
+              <label className="flex items-start gap-2 rounded border border-[var(--color-border-hairline)] bg-[var(--color-paper)] p-3 text-xs text-[var(--color-ink-muted)]">
+                <input
+                  type="checkbox"
+                  checked={isIncognito}
+                  onChange={(event) => setIsIncognito(event.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Run in Incognito. This deliberation and its transcript stay only in this tab and
+                  disappear when you leave or reload. Selected cloud providers still receive the
+                  prompt for their calls.
+                </span>
+              </label>
               <button
                 type="button"
                 onClick={switchToOpenForum}
@@ -917,10 +1184,7 @@ export function GuidedCouncilWorkspace({
             <div className="shadow-xs space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-paper-2)] p-4">
               <h2 className="font-display text-base text-[var(--color-ink)]">Seat routing</h2>
               {[...panel, ...(chair ? [chair] : [])].map((persona) => {
-                const routing = routingByPersona[persona.id] || {
-                  provider: defaultProvider,
-                  model: defaultModel,
-                };
+                const routing = resolveRouting(persona.id);
                 return (
                   <div
                     key={persona.id}
@@ -942,7 +1206,10 @@ export function GuidedCouncilWorkspace({
           )}
 
           {configurationError && (
-            <div className="border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 flex gap-2 rounded border p-3 text-xs text-[var(--color-warning)]">
+            <div
+              role="alert"
+              className="border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 flex gap-2 rounded border p-3 text-xs text-[var(--color-warning)]"
+            >
               <AlertTriangle className="h-4 w-4 shrink-0" />
               {configurationError}
             </div>
@@ -955,17 +1222,28 @@ export function GuidedCouncilWorkspace({
               </div>
               <p className="text-xs text-[var(--color-ink-muted)]">
                 {activeRun.status === 'paused'
-                  ? 'The run is paused. Resuming executes only unfinished seats and consumes available call budget.'
+                  ? repairPending
+                    ? 'A final stance needs one schema-only repair. It will consume one remaining call.'
+                    : 'The run is paused. Resuming executes only unfinished seats and consumes available call budget.'
                   : 'Exactly one model request is active at a time.'}
               </p>
               {isRunning ? (
-                <button
-                  type="button"
-                  onClick={stopRun}
-                  className="flex w-full items-center justify-center gap-2 rounded bg-[var(--color-warning)] px-3 py-2 font-mono text-xs font-semibold text-white"
-                >
-                  <CircleStop className="h-4 w-4" /> Stop after this stream
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={pauseRun}
+                    className="flex w-full items-center justify-center gap-2 rounded bg-[var(--color-warning)] px-3 py-2 font-mono text-xs font-semibold text-white"
+                  >
+                    <CircleStop className="h-4 w-4" /> Pause current call
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void cancelRun()}
+                    className="w-full rounded border border-red-500/40 px-3 py-2 font-mono text-xs font-semibold text-red-700 hover:bg-red-500/10 dark:text-red-300"
+                  >
+                    Cancel run
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
@@ -973,7 +1251,8 @@ export function GuidedCouncilWorkspace({
                   disabled={activeRun.budget.used >= activeRun.budget.limit}
                   className="flex w-full items-center justify-center gap-2 rounded bg-[var(--color-accent)] px-3 py-2 font-mono text-xs font-semibold text-white disabled:opacity-40"
                 >
-                  <RotateCcw className="h-4 w-4" /> Resume run
+                  <RotateCcw className="h-4 w-4" />{' '}
+                  {repairPending ? 'Repair final stance' : 'Resume run'}
                 </button>
               )}
             </div>
@@ -997,6 +1276,7 @@ export function GuidedCouncilWorkspace({
                 setSuccessMeasures('');
                 setDeadline('');
                 setCandidateText('');
+                setSupportingMaterial('');
               }}
               className="flex w-full items-center justify-center gap-2 rounded border border-[var(--color-border)] bg-[var(--color-paper)] px-3 py-2 font-mono text-xs text-[var(--color-ink)]"
             >
@@ -1041,12 +1321,13 @@ export function GuidedCouncilWorkspace({
               <div className="font-mono font-semibold">
                 {plan.plannedCalls} planned / {callBudget} allowed
               </div>
+              <div className="mt-1 text-[var(--color-ink-muted)]">
+                {Math.max(0, callBudget - plan.plannedCalls)} call(s) remain available for explicit
+                repairs.
+              </div>
               <div className="mt-2 space-y-1">
                 {[...panel, ...(chair ? [chair] : [])].map((persona) => {
-                  const routing = routingByPersona[persona.id] || {
-                    provider: defaultProvider,
-                    model: defaultModel,
-                  };
+                  const routing = resolveRouting(persona.id);
                   return (
                     <div key={persona.id}>
                       {persona.name}

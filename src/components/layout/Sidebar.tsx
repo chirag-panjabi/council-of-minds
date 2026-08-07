@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
+import { deleteChatWithDependents } from '@/lib/db/chatLifecycle';
 import {
   LayoutDashboard,
   Users,
@@ -47,8 +48,7 @@ export function Sidebar() {
   };
 
   const handleDeleteChat = async (id: string) => {
-    await db.chats.delete(id);
-    await db.messages.where('sessionId').equals(id).delete();
+    await deleteChatWithDependents(id);
     setDeletingChat(null);
   };
 

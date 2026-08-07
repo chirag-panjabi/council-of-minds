@@ -75,9 +75,12 @@ export function completedRecordFor(
   phase: CouncilPhaseRecord['phase'],
   seatId: string,
 ): CouncilPhaseRecord | undefined {
-  return records.find(
-    (record) => record.phase === phase && record.seatId === seatId && record.status === 'completed',
-  );
+  return [...records]
+    .reverse()
+    .find(
+      (record) =>
+        record.phase === phase && record.seatId === seatId && record.status === 'completed',
+    );
 }
 
 export function isTerminalRecordStatus(status: CouncilPhaseRecordStatus): boolean {
@@ -140,7 +143,10 @@ export function buildNamedAuditTranscript(run: CouncilRun): string {
     .join('\n\n');
 }
 
-export function parseStance(output: string): ParsedStance | undefined {
+export function parseStance(
+  output: string,
+  candidateIds?: Iterable<string>,
+): ParsedStance | undefined {
   const stance = output
     .match(/^STANCE:\s*(.+?)\s*$/im)?.[1]
     ?.trim()
@@ -149,6 +155,8 @@ export function parseStance(output: string): ParsedStance | undefined {
   const dealbreaker = output.match(/^DEALBREAKER:\s*(yes|no)\s*$/im)?.[1]?.toLowerCase();
 
   if (!stance || !confidence || !dealbreaker) return undefined;
+  const allowedCandidates = candidateIds ? new Set(candidateIds) : undefined;
+  if (allowedCandidates && stance !== 'abstain' && !allowedCandidates.has(stance)) return undefined;
   return {
     stance,
     confidence: confidence as ParsedStance['confidence'],
@@ -159,7 +167,10 @@ export function parseStance(output: string): ParsedStance | undefined {
 export function tallyStances(
   stances: Array<{ seatId: string; stance?: ParsedStance }>,
 ): CouncilTally {
-  const eligible = stances.filter((entry) => entry.stance && entry.stance.stance !== 'abstain');
+  const parsed = stances.filter((entry): entry is { seatId: string; stance: ParsedStance } =>
+    Boolean(entry.stance),
+  );
+  const eligible = parsed.filter((entry) => entry.stance.stance !== 'abstain');
   const options: CouncilTally['options'] = {};
 
   for (const entry of eligible) {
@@ -173,7 +184,7 @@ export function tallyStances(
   const totalEligibleSeats = eligible.length;
   const threshold = totalEligibleSeats === 0 ? 0 : Math.ceil((totalEligibleSeats * 2) / 3);
   const candidate = Object.entries(options).sort(([, a], [, b]) => b.count - a.count)[0];
-  const hasDealbreaker = eligible.some(
+  const hasDealbreaker = parsed.some(
     (entry) => entry.stance?.dealbreaker && entry.stance.stance !== candidate?.[0],
   );
   const supportedOption =

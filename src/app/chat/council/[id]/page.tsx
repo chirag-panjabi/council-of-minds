@@ -47,6 +47,7 @@ import {
   getModelCapability,
 } from '@/lib/utils/providerCapabilities';
 import { GuidedCouncilWorkspace } from '@/components/council/GuidedCouncilWorkspace';
+import { OPEN_FORUM_PROTOCOL_DIRECTIVE } from '@/lib/council/prompts';
 
 /* Hallmark · genre: editorial · macrostructure: 05-workbench · theme: studio · nav: N5 · footer: Ft2 */
 
@@ -448,7 +449,7 @@ export default function CouncilChatPage() {
         councilRole,
         userName: savedUserName,
         sessionTopic: chatSession?.title || topicQueryParam || undefined,
-        responseDirective: `CRITICAL DIRECTIVE: Do NOT prepend your name or role in brackets to your response (e.g. do NOT write '[${speaker.name}]:'). Write ONLY your direct response.`,
+        responseDirective: `${OPEN_FORUM_PROTOCOL_DIRECTIVE}\n\nCRITICAL DIRECTIVE: Do NOT prepend your name or role in brackets to your response (e.g. do NOT write '[${speaker.name}]:'). Write ONLY your direct response.`,
       });
 
       const { systemPrompt: activeSystemPrompt, messages: retentionMessages } =
@@ -766,12 +767,14 @@ export default function CouncilChatPage() {
 
   if (chatSession?.councilMode === 'guided_quick' || chatSession?.councilMode === 'guided_full') {
     return (
-      <GuidedCouncilWorkspace
-        chatId={chatId}
-        chatSession={chatSession}
-        personas={allPersonas}
-        initialQuestion={topicQueryParam || undefined}
-      />
+      <Shell>
+        <GuidedCouncilWorkspace
+          chatId={chatId}
+          chatSession={chatSession}
+          personas={allPersonas}
+          initialQuestion={topicQueryParam || undefined}
+        />
+      </Shell>
     );
   }
 

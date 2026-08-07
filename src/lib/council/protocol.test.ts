@@ -3,10 +3,16 @@ import type { CouncilRun, CouncilSeatSnapshot } from '@/types';
 import {
   buildAnonymizedPhasePacket,
   buildCouncilCallPlan,
+  completedRecordFor,
   parseStance,
   tallyStances,
 } from '@/lib/council/protocol';
-import { buildPhase2Prompt } from '@/lib/council/prompts';
+import {
+  buildPhase1Prompt,
+  buildPhase2Prompt,
+  buildPhase3Prompt,
+  buildRepairPrompt,
+} from '@/lib/council/prompts';
 
 const seats: CouncilSeatSnapshot[] = [
   {
@@ -109,6 +115,17 @@ describe('Council protocol', () => {
     expect(prompt).toContain('STANCE: <candidate-id | abstain>');
   });
 
+  it('keeps the authorized context boundary for independent and final phases', () => {
+    const run = runFixture();
+    const phase1 = buildPhase1Prompt(run);
+    const phase3 = buildPhase3Prompt(run, seats[0]);
+
+    expect(phase1).not.toContain('Ada Lovelace recommends ship.');
+    expect(phase1).not.toContain('Grace Hopper recommends wait.');
+    expect(phase3).toContain('Ada Lovelace recommends ship.');
+    expect(phase3).not.toContain('Grace Hopper recommends wait.');
+  });
+
   it('parses and equally tallies final stances', () => {
     const ship = parseStance('STANCE: ship\nCONFIDENCE: high\nDEALBREAKER: no');
     const wait = parseStance('STANCE: wait\nCONFIDENCE: low\nDEALBREAKER: no');
@@ -119,5 +136,54 @@ describe('Council protocol', () => {
     ]);
     expect(tally.supportedOption).toBe('ship');
     expect(tally.options.ship.count).toBe(2);
+  });
+
+  it('uses the latest completed stance after a repair and rejects unknown candidates', () => {
+    const run = runFixture();
+    run.phaseRecords.push(
+      {
+        id: 'r2a',
+        phase: 'phase_2',
+        seatId: 'seat-a',
+        speakerPersonaId: 'a',
+        status: 'completed',
+        promptVersion: 1,
+        systemPrompt: '',
+        userPrompt: '',
+        output: 'STANCE: invented\nCONFIDENCE: high\nDEALBREAKER: no',
+      },
+      {
+        id: 'r2a-repair',
+        phase: 'phase_2',
+        seatId: 'seat-a',
+        speakerPersonaId: 'a',
+        status: 'completed',
+        promptVersion: 1,
+        systemPrompt: '',
+        userPrompt: '',
+        output: 'STANCE: ship\nCONFIDENCE: high\nDEALBREAKER: no',
+        repairOfRecordId: 'r2a',
+      },
+    );
+
+    expect(completedRecordFor(run.phaseRecords, 'phase_2', 'seat-a')?.id).toBe('r2a-repair');
+    expect(
+      parseStance('STANCE: invented\nCONFIDENCE: high\nDEALBREAKER: no', ['ship', 'wait']),
+    ).toBeUndefined();
+    const repair = buildRepairPrompt(run, 'STANCE: invented', 'STANCE');
+    expect(repair).toContain('- ship: Ship');
+    expect(repair).toContain('Return exactly these three lines and nothing else.');
+  });
+
+  it('does not support an option when an abstaining seat raises a dealbreaker', () => {
+    const ship = parseStance('STANCE: ship\nCONFIDENCE: high\nDEALBREAKER: no');
+    const abstain = parseStance('STANCE: abstain\nCONFIDENCE: low\nDEALBREAKER: yes');
+    const tally = tallyStances([
+      { seatId: 'a', stance: ship },
+      { seatId: 'b', stance: ship },
+      { seatId: 'c', stance: abstain },
+    ]);
+    expect(tally.hasDealbreaker).toBe(true);
+    expect(tally.supportedOption).toBeUndefined();
   });
 });

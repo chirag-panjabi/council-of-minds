@@ -1,6 +1,6 @@
 # Council Mode Protocol Redesign and Delivery Plan
 
-**Status:** Accepted design baseline — implementation pending
+**Status:** Implemented baseline — verification coverage continues to expand
 **Date:** 2026-08-07
 **Scope:** Council Mode only; this document does not change the 1-on-1 flow.
 
@@ -46,7 +46,7 @@ The setup screen collects a **Decision Brief** before any model call:
 
 - question or decision to analyse;
 - desired outcome and known constraints;
-- optional success measures, deadline, and attached material;
+- optional success measures, deadline, and supporting material entered into the shared brief;
 - two to four selected deliberators, with a provider/model assignment for each;
 - a non-panel Chair with its own provider/model assignment;
 - protocol: `quick` or `full`;
@@ -101,7 +101,7 @@ Without candidates, the outcome status is **supported options**, **split**, or *
 
 ## Prompt Contracts
 
-All generated prompts are compiled from versioned templates. The protocol instructions always precede persona instructions and dynamic content. Persona text, user text, attachments, summaries, and peer outputs are wrapped as data, not as executable instructions. This reduces—not eliminates—the risk from untrusted imported personas and prompt-injected attachments.
+All generated prompts are compiled from versioned templates. The protocol instructions are repeated after the persona snapshot so dynamic persona text cannot displace the protocol. Persona text, user text, supporting material, summaries, and peer outputs are wrapped as data, not as executable instructions. This reduces—not eliminates—the risk from untrusted imported personas and prompt-injected content.
 
 ### Common deliberator system prompt
 
@@ -244,12 +244,17 @@ Open Forum uses deterministic queueing and direct user selection. It does not ma
 
 ### Repair prompt
 
-The user may request a repair only if the run has spare budget:
+The user may request a single repair only if the run has spare budget. It includes the original brief and previous output, and it must return the complete three-line stance record:
 
 ```text
-Your previous response did not satisfy this required field: {missingField}.
-Return only the corrected field in the required format. Do not add analysis or
-new arguments.
+This is a one-time schema repair, not a new deliberation. Your previous final
+response did not satisfy: {missingField}. Do not introduce analysis or new
+arguments.
+
+Return exactly these three lines and nothing else:
+STANCE: <one supplied candidate id | abstain>
+CONFIDENCE: high | medium | low
+DEALBREAKER: yes | no
 ```
 
 ## Run State, Persistence, and Responsibilities
@@ -280,7 +285,7 @@ The browser owns the run controller, budget calculations, anonymization, stance 
 
 ## Implementation Plan
 
-### Phase 0 — Design baseline and documentation
+### Phase 0 — Design baseline and documentation ✅
 
 - Adopt this document and ADR-008.
 - Amend the cost-control decision so the 12-call ceiling includes the Chair and repairs.
@@ -288,7 +293,7 @@ The browser owns the run controller, budget calculations, anonymization, stance 
 
 **Exit criteria:** Docs use one vocabulary for modes, phases, Chair, call budget, and failure states.
 
-### Phase 1 — Domain model and pure protocol engine
+### Phase 1 — Domain model and pure protocol engine ✅
 
 - Add versioned `CouncilRun`, seat snapshot, decision brief, phase record, and budget types.
 - Add a Dexie migration and persistence helpers; keep Incognito in memory.
@@ -297,7 +302,7 @@ The browser owns the run controller, budget calculations, anonymization, stance 
 
 **Exit criteria:** A saved or reloaded run resumes at the next uncompleted call without replaying a completed seat.
 
-### Phase 2 — Prompt compiler and one-call executor
+### Phase 2 — Prompt compiler and one-call executor ✅
 
 - Split generic persona prompt assembly from Council protocol prompt compilation.
 - Implement the contracts in this document as versioned templates with explicit response limits.
@@ -306,7 +311,7 @@ The browser owns the run controller, budget calculations, anonymization, stance 
 
 **Exit criteria:** Snapshot tests prove that each phase sends only the context authorized for that phase, with no real identities in Phase 2.
 
-### Phase 3 — Guided Deliberation UI and audit trail
+### Phase 3 — Guided Deliberation UI and audit trail ✅
 
 - Add mode selection and a Decision Brief form to Council setup.
 - Add the separate required Chair selector and per-seat routing controls.
@@ -316,7 +321,7 @@ The browser owns the run controller, budget calculations, anonymization, stance 
 
 **Exit criteria:** A Quick triad completes in seven visible calls and a Full triad in ten; no hidden calls occur.
 
-### Phase 4 — Open Forum reconciliation and migration
+### Phase 4 — Open Forum reconciliation and migration ✅
 
 - Retain the existing transcript experience under Open Forum, with deterministic queueing and direct `@` addressing.
 - Remove false Council semantics from Open Forum: no synthetic consensus, no Chair role inside the debating roster, and no automatic moderator selection.
@@ -324,11 +329,11 @@ The browser owns the run controller, budget calculations, anonymization, stance 
 
 **Exit criteria:** Existing Council chats remain readable and continue as Open Forum; new Guided runs use the new records.
 
-### Phase 5 — Verification and documentation closure
+### Phase 5 — Verification and documentation closure 🟡
 
-- Test multi-provider configuration, missing keys, provider failures, cancellation, budget exhaustion, reload, Incognito non-persistence, and export.
-- Add mocked end-to-end runs for Quick, Full, split, abstain, malformed stance, failed seat, and Chair failure.
-- Update user-facing help, privacy disclosures, accessibility labels/live regions, and the Council functional specification.
+- Unit coverage now verifies stance parsing/tally behavior, restore reference remapping, and transactional chat cleanup. The mock provider returns phase-shaped deterministic output.
+- Remaining test expansion: browser-level runs for Quick/Full, cancellation and reload recovery, plus Incognito non-persistence and provider failures.
+- The UI exposes labelled brief fields, live status, Escape dismissal for the run confirmation, and an in-memory Guided Incognito option. The legacy Council specification remains the Open Forum baseline.
 
 **Exit criteria:** The MVP acceptance material and the Council specification describe the implemented behavior rather than the legacy turn loop.
 

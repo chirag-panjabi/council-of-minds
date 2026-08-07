@@ -1,6 +1,6 @@
 # Frontend Functional Specification: Council Mode
 
-> **Status:** This is the legacy interaction specification. The [Council Mode Protocol Redesign and Delivery Plan](./council_redesign_plan.md) is canonical for Guided Deliberation and for any point where the two documents conflict. This specification remains the interaction baseline for Open Forum until the redesign is implemented and this document is consolidated.
+> **Status:** This is the legacy interaction specification. The [Council Mode Protocol Redesign and Delivery Plan](./council_redesign_plan.md) is canonical for implemented Guided Deliberation and for any point where the two documents conflict. This specification remains the interaction baseline for Open Forum until the documents are consolidated.
 
 ## 1. Routes, Purpose & Control Surface Architecture
 

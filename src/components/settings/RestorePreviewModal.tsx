@@ -107,7 +107,7 @@ export function RestorePreviewModal({
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 pt-2">
+            <div className="grid grid-cols-2 gap-3 pt-2 sm:grid-cols-4">
               <div className="space-y-1 rounded border border-[var(--color-border-hairline)] bg-[var(--color-paper)] p-3 text-center">
                 <Users className="mx-auto h-4 w-4 text-[var(--color-accent)]" />
                 <div className="font-display text-lg text-[var(--color-ink)]">
@@ -130,6 +130,16 @@ export function RestorePreviewModal({
                   {manifest.counts?.messages || 0}
                 </div>
                 <div className="font-mono text-[10px] text-[var(--color-ink-muted)]">Messages</div>
+              </div>
+
+              <div className="space-y-1 rounded border border-[var(--color-border-hairline)] bg-[var(--color-paper)] p-3 text-center">
+                <FileText className="mx-auto h-4 w-4 text-[var(--color-accent)]" />
+                <div className="font-display text-lg text-[var(--color-ink)]">
+                  {manifest.counts?.councilRuns || 0}
+                </div>
+                <div className="font-mono text-[10px] text-[var(--color-ink-muted)]">
+                  Council runs
+                </div>
               </div>
             </div>
           </div>

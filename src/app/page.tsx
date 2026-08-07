@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Shell } from '@/components/layout/Shell';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
+import { deleteChatWithDependents } from '@/lib/db/chatLifecycle';
 import type { Persona } from '@/types';
 import Link from 'next/link';
 import {
@@ -57,8 +58,7 @@ export default function DashboardPage() {
     e.stopPropagation();
     e.preventDefault();
     if (confirm('Delete this chat session permanently?')) {
-      await db.messages.where('chatId').equals(sessionId).delete();
-      await db.chats.delete(sessionId);
+      await deleteChatWithDependents(sessionId);
     }
   };
 
