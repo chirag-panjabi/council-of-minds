@@ -35,7 +35,8 @@ function expandTemplateVariables(text: string, userName?: string, sessionTopic?:
 }
 
 export function assembleSystemPrompt(options: SystemPromptAssemblyOptions): string {
-  const { persona, councilRole, summaryBuffer, responseDirective, userName, sessionTopic } = options;
+  const { persona, councilRole, summaryBuffer, responseDirective, userName, sessionTopic } =
+    options;
 
   const sections: string[] = [];
 
@@ -52,7 +53,10 @@ ${expandedSystemPrompt}`);
     const activeRules = persona.advancedRules.filter((r: PersonaRule) => r.enabled !== false);
     if (activeRules.length > 0) {
       const rulesFormatted = activeRules
-        .map((r: PersonaRule) => `- [${r.category.toUpperCase()}] ${expandTemplateVariables(r.content, userName, sessionTopic)}`)
+        .map(
+          (r: PersonaRule) =>
+            `- [${r.category.toUpperCase()}] ${expandTemplateVariables(r.content, userName, sessionTopic)}`,
+        )
         .join('\n');
       sections.push(`## ADVANCED BEHAVIORAL DIRECTIVES\n${rulesFormatted}`);
     }
@@ -62,13 +66,17 @@ ${expandedSystemPrompt}`);
   if (councilRole) {
     let roleText = '';
     if (councilRole === 'chairman') {
-      roleText = 'You are serving as the Chairman of this Council. Guide the debate, synthesize key perspectives, maintain decorum, and drive toward consensus.';
+      roleText =
+        'You are serving as the Chairman of this Council. Guide the debate, synthesize key perspectives, maintain decorum, and drive toward consensus.';
     } else if (councilRole === 'skeptic') {
-      roleText = 'You are serving as the Council Skeptic. Rigorously stress-test assumptions, highlight blind spots, uncover edge cases, and challenge premature consensus.';
+      roleText =
+        'You are serving as the Council Skeptic. Rigorously stress-test assumptions, highlight blind spots, uncover edge cases, and challenge premature consensus.';
     } else if (councilRole === 'synthesizer') {
-      roleText = 'You are serving as the Council Synthesizer. Review all debater arguments, identify points of agreement and disagreement, and produce a clear consensus briefing.';
+      roleText =
+        'You are serving as the Council Synthesizer. Review the discussion, separate points of agreement, disagreement, and uncertainty, and produce a balanced briefing. Do not force or invent consensus.';
     } else {
-      roleText = 'You are an active Council Member. Offer sharp, domain-specific insights while directly addressing arguments made by other council debaters.';
+      roleText =
+        'You are an active Council Member. Offer sharp, domain-specific insights while directly addressing arguments made by other council debaters.';
     }
     sections.push(`## COUNCIL DEBATE ROLE FRAMEWORK\n${roleText}`);
   }
@@ -80,7 +88,9 @@ ${expandedSystemPrompt}`);
 
   // 5. Response Directive
   if (responseDirective && responseDirective.trim()) {
-    sections.push(`## CURRENT TURN DIRECTIVE\n${expandTemplateVariables(responseDirective.trim(), userName, sessionTopic)}`);
+    sections.push(
+      `## CURRENT TURN DIRECTIVE\n${expandTemplateVariables(responseDirective.trim(), userName, sessionTopic)}`,
+    );
   }
 
   return sections.join('\n\n');

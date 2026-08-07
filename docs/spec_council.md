@@ -1,5 +1,7 @@
 # Frontend Functional Specification: Council Mode
 
+> **Status:** This is the legacy interaction specification. The [Council Mode Protocol Redesign and Delivery Plan](./council_redesign_plan.md) is canonical for Guided Deliberation and for any point where the two documents conflict. This specification remains the interaction baseline for Open Forum until the redesign is implemented and this document is consolidated.
+
 ## 1. Routes, Purpose & Control Surface Architecture
 
 - **Routes:** Setup route is `/chat/council`. Saved session route is `/chat/council/[sessionId]`.
@@ -10,8 +12,8 @@
 
 - **Launch Source Choice:** Before selecting personas, the user can choose to start with a blank roster or load a saved Group (`spec_persona_groups.md`), which pre-fills the active personas list, speaking order, and default Synthesizer slot.
 - **Model Assignment Toggle:**
-  - *Unified Model:* All personas run on the same LLM (selected via Provider and Model dropdowns).
-  - *Individual Model Overrides:* Each persona in the active roster can use a different model. Changing a model prompts the user to select "Remember for this persona forever" or "Just this chat".
+  - _Unified Model:_ All personas run on the same LLM (selected via Provider and Model dropdowns).
+  - _Individual Model Overrides:_ Each persona in the active roster can use a different model. Changing a model prompts the user to select "Remember for this persona forever" or "Just this chat".
 - **Active Personas List & Soft Warning:** Displays 2-N selected debaters. Selecting more than 4 personas displays a subtle warning text regarding high token costs and latency, but does not block submission.
 - **Persona Snapshots:** Each persona is snapshot at session join time so subsequent edits to persona definitions do not alter historical debate records.
 - **Synthesizer Persona Selector:** Dedicated slot/card for the designated "Judge" persona, distinct from active debaters. Pre-filled if loaded from a Group with a default Synthesizer.

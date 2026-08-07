@@ -24,6 +24,7 @@ These documents describe the target open-source, local-first BYOK implementation
 - [1-on-1 Chat](./spec_1_on_1.md)
 - [Unified Chat](./spec_chat.md)
 - [Council](./spec_council.md)
+- [Council Protocol Redesign and Delivery Plan](./council_redesign_plan.md)
 - [Persona Groups](./spec_persona_groups.md)
 - [Persona Library](./spec_persona_library.md)
 - [Persona Creator](./spec_persona_creator.md)
@@ -48,6 +49,7 @@ These documents describe the target open-source, local-first BYOK implementation
 - [ADR-005: Council Execution and Cost Controls](./decisions/ADR-005-council-execution-and-cost-controls.md)
 - [ADR-006: Persona Portability and Import Safety](./decisions/ADR-006-persona-portability-and-import-safety.md)
 - [ADR-007: Incognito and Data Operations](./decisions/ADR-007-incognito-and-data-operations.md)
+- [ADR-008: Guided Deliberation and Open Forum](./decisions/ADR-008-guided-deliberation-and-open-forum.md)
 
 ## Documentation Rules
 

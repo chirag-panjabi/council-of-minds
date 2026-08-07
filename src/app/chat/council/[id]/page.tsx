@@ -6,8 +6,33 @@ import { Shell } from '@/components/layout/Shell';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, DEFAULT_SYNTHESIZER_ID } from '@/lib/db';
 import type { ChatMessage, ChatSession, Persona } from '@/types';
-import { Send, Square, Play, Sparkles, ChevronDown, ChevronRight, Brain, Users, Cpu, Download, Paperclip, EyeOff, UploadCloud, Plus, Sliders, X, Layers, Search, Calculator, DollarSign } from 'lucide-react';
-import { AttachmentStaging, StagedFile, validateAttachmentFiles } from '@/components/chat/AttachmentStaging';
+import {
+  Send,
+  Square,
+  Play,
+  Sparkles,
+  ChevronDown,
+  ChevronRight,
+  Brain,
+  Users,
+  Cpu,
+  Download,
+  Paperclip,
+  EyeOff,
+  UploadCloud,
+  Plus,
+  Sliders,
+  X,
+  Layers,
+  Search,
+  Calculator,
+  DollarSign,
+} from 'lucide-react';
+import {
+  AttachmentStaging,
+  StagedFile,
+  validateAttachmentFiles,
+} from '@/components/chat/AttachmentStaging';
 import { PersonaSelectorModal } from '@/components/personas/PersonaSelectorModal';
 import { DynamicModelSelector, ModelProvider } from '@/components/ui/DynamicModelSelector';
 import { ChatMessageItem } from '@/components/chat/ChatMessageItem';
@@ -17,7 +42,11 @@ import { ImageLightboxModal } from '@/components/chat/ImageLightboxModal';
 import { buildMessagesForRetention } from '@/lib/utils/contextRetention';
 import { assembleSystemPrompt } from '@/lib/utils/systemPromptAssembler';
 import { InSessionSearchOverlay } from '@/components/chat/InSessionSearchOverlay';
-import { calculateCouncilCostAndTokens, getModelCapability } from '@/lib/utils/providerCapabilities';
+import {
+  calculateCouncilCostAndTokens,
+  getModelCapability,
+} from '@/lib/utils/providerCapabilities';
+import { GuidedCouncilWorkspace } from '@/components/council/GuidedCouncilWorkspace';
 
 /* Hallmark · genre: editorial · macrostructure: 05-workbench · theme: studio · nav: N5 · footer: Ft2 */
 
@@ -50,6 +79,8 @@ export default function CouncilChatPage() {
           groupId: targetGroupId,
           personaIds: group?.personaIds || [],
           synthesizerId: group?.synthesizerPersonaId,
+          councilMode: 'guided_quick',
+          councilCallBudget: 6,
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
@@ -67,15 +98,22 @@ export default function CouncilChatPage() {
     }
   }, [chatId, groupQueryParam, topicQueryParam, router]);
 
-  const chatSession = useLiveQuery(() => (chatId && chatId !== 'new' ? db.chats.get(chatId) : undefined), [chatId]);
-  const dbMessages = useLiveQuery(
-    () => (chatId && chatId !== 'new' ? db.messages.where('chatId').equals(chatId).sortBy('timestamp') : []),
-    [chatId]
-  ) || [];
+  const chatSession = useLiveQuery(
+    () => (chatId && chatId !== 'new' ? db.chats.get(chatId) : undefined),
+    [chatId],
+  );
+  const dbMessages =
+    useLiveQuery(
+      () =>
+        chatId && chatId !== 'new'
+          ? db.messages.where('chatId').equals(chatId).sortBy('timestamp')
+          : [],
+      [chatId],
+    ) || [];
 
   const personaGroup = useLiveQuery(
     () => (chatSession?.groupId ? db.groups.get(chatSession.groupId) : undefined),
-    [chatSession]
+    [chatSession],
   );
 
   const allPersonas = useLiveQuery(() => db.personas.toArray()) || [];
@@ -109,13 +147,19 @@ export default function CouncilChatPage() {
   });
   const [selectedProvider, setSelectedProvider] = useState<ModelProvider>(() => {
     if (typeof window !== 'undefined') {
-      return (localStorage.getItem('framework-engine:default-provider') as ModelProvider) || 'openai';
+      return (
+        (localStorage.getItem('framework-engine:default-provider') as ModelProvider) || 'openai'
+      );
     }
     return 'openai';
   });
   const [autoPilotCap, setAutoPilotCap] = useState<number>(6);
-  const [turnExecutionMode, setTurnExecutionMode] = useState<'round_robin' | 'dynamic_moderator' | 'free_dialectic'>('round_robin');
-  const [contextRetention, setContextRetention] = useState<'stateless' | 'summary' | 'hybrid' | 'infinite'>('hybrid');
+  const [turnExecutionMode, setTurnExecutionMode] = useState<'round_robin' | 'free_dialectic'>(
+    'round_robin',
+  );
+  const [contextRetention, setContextRetention] = useState<
+    'stateless' | 'summary' | 'hybrid' | 'infinite'
+  >('hybrid');
   const [isCostModalOpen, setIsCostModalOpen] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [activeSpeakerIndex, setActiveSpeakerIndex] = useState<number | null>(null);
@@ -125,7 +169,7 @@ export default function CouncilChatPage() {
     activeDebaterIds.length,
     autoPilotCap,
     selectedModel,
-    selectedProvider
+    selectedProvider,
   );
 
   useEffect(() => {
@@ -136,7 +180,11 @@ export default function CouncilChatPage() {
       setSelectedProvider(chatSession.provider);
     }
     if (chatSession?.turnExecutionMode) {
-      setTurnExecutionMode(chatSession.turnExecutionMode);
+      setTurnExecutionMode(
+        chatSession.turnExecutionMode === 'dynamic_moderator'
+          ? 'round_robin'
+          : chatSession.turnExecutionMode,
+      );
     }
     if (chatSession?.autoPilotCap) {
       setAutoPilotCap(chatSession.autoPilotCap);
@@ -146,7 +194,7 @@ export default function CouncilChatPage() {
     }
   }, [chatSession]);
 
-  const handleModeChange = async (mode: 'round_robin' | 'dynamic_moderator' | 'free_dialectic') => {
+  const handleModeChange = async (mode: 'round_robin' | 'free_dialectic') => {
     setTurnExecutionMode(mode);
     if (chatId && chatId !== 'new') {
       await db.chats.update(chatId, { turnExecutionMode: mode });
@@ -160,42 +208,13 @@ export default function CouncilChatPage() {
     }
   };
 
-  const handleContextRetentionChange = async (retention: 'stateless' | 'summary' | 'hybrid' | 'infinite') => {
+  const handleContextRetentionChange = async (
+    retention: 'stateless' | 'summary' | 'hybrid' | 'infinite',
+  ) => {
     setContextRetention(retention);
     if (chatId && chatId !== 'new') {
       await db.chats.update(chatId, { contextRetention: retention });
     }
-  };
-
-  const selectDynamicModeratorSpeaker = async (personas: Persona[], history: ChatMessage[]): Promise<Persona> => {
-    if (personas.length <= 1) return personas[0];
-    try {
-      const provider = selectedProvider || 'openai';
-      const apiKey = localStorage.getItem(`framework-engine:api-key:${provider}`) || '';
-      const rosterSummary = personas.map((p) => `- ID: "${p.id}", Name: "${p.name}", Role: "${p.role}"`).join('\n');
-      const recentMsgs = history.slice(-4).map((m) => `${m.role.toUpperCase()}: ${m.content.slice(0, 150)}`).join('\n');
-
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-provider': provider,
-          'x-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          systemPrompt: `You are a Council Moderator. Select which debater from the roster should speak next based on recent discussion. Output ONLY the persona ID string, nothing else.\n\nROSTER:\n${rosterSummary}`,
-          messages: [{ role: 'user', content: `Recent Discussion:\n${recentMsgs}\n\nWhich persona ID should speak next?` }],
-        }),
-      });
-
-      if (res.ok) {
-        const text = (await res.text()).trim().replace(/['"]/g, '');
-        const matched = personas.find((p) => p.id === text || text.includes(p.id) || text.includes(p.name));
-        if (matched) return matched;
-      }
-    } catch {}
-    return personas[history.length % personas.length];
   };
 
   // Incognito Mode Memory State
@@ -272,15 +291,25 @@ export default function CouncilChatPage() {
 
     for (const file of fileArray) {
       const isImage = file.type.startsWith('image/');
-      const isText = file.name.endsWith('.txt') || file.name.endsWith('.md') || file.name.endsWith('.csv') || file.name.endsWith('.json');
+      const isText =
+        file.name.endsWith('.txt') ||
+        file.name.endsWith('.md') ||
+        file.name.endsWith('.csv') ||
+        file.name.endsWith('.json');
       const isPdf = file.name.endsWith('.pdf');
 
       if (!isImage && !isText && !isPdf) {
-        setAttachmentError(`Unsupported file format "${file.name}". Allowed: Images, TXT, MD, CSV, JSON, PDF.`);
+        setAttachmentError(
+          `Unsupported file format "${file.name}". Allowed: Images, TXT, MD, CSV, JSON, PDF.`,
+        );
         continue;
       }
 
-      const val = validateAttachmentFiles(stagedFiles.length + validFiles.length, currentTotalSize, file);
+      const val = validateAttachmentFiles(
+        stagedFiles.length + validFiles.length,
+        currentTotalSize,
+        file,
+      );
       if (!val.valid) {
         setAttachmentError(val.error || 'Attachment validation failed.');
         break;
@@ -311,7 +340,9 @@ export default function CouncilChatPage() {
     // Vision model compatibility check (Gap 16.5)
     const hasNewImage = validFiles.some((f) => f.type === 'image');
     if (hasNewImage && !getModelCapability(selectedModel).supportsVision) {
-      setAttachmentError(`⚠️ Warning: Selected model "${selectedModel}" may not support image processing. Switch to gpt-4o, claude-3-5-sonnet, or gemini-2.5-flash for vision analysis.`);
+      setAttachmentError(
+        `⚠️ Warning: Selected model "${selectedModel}" may not support image processing. Switch to gpt-4o, claude-3-5-sonnet, or gemini-2.5-flash for vision analysis.`,
+      );
     }
 
     setStagedFiles((prev) => [...prev, ...validFiles]);
@@ -351,7 +382,8 @@ export default function CouncilChatPage() {
 
     activeMessages.forEach((msg) => {
       const speakerPersona = allPersonas.find((p) => p.id === msg.personaId);
-      const sender = msg.role === 'user' ? 'Moderator (You)' : speakerPersona?.name || 'Council Member';
+      const sender =
+        msg.role === 'user' ? 'Moderator (You)' : speakerPersona?.name || 'Council Member';
       mdContent += `### ${sender} (${new Date(msg.timestamp).toLocaleTimeString()})\n\n`;
       if (msg.reasoning) {
         mdContent += `> **Thought Process:**\n> ${msg.reasoning.replace(/\n/g, '\n> ')}\n\n`;
@@ -368,10 +400,24 @@ export default function CouncilChatPage() {
     URL.revokeObjectURL(url);
   };
 
-  const executePersonaTurn = async (speaker: Persona, conversationHistory: ChatMessage[]) => {
+  const executePersonaTurn = async (
+    speaker: Persona,
+    conversationHistory: ChatMessage[],
+    councilRole: 'member' | 'synthesizer' = 'member',
+  ) => {
     const assistantMsgId = 'msg-' + Date.now() + '-' + speaker.id;
 
-    const turnProvider = selectedProvider || (selectedModel.startsWith('openrouter') || selectedModel.includes('/') ? 'openrouter' : selectedModel.startsWith('gemini') ? 'gemini' : selectedModel.startsWith('claude') ? 'anthropic' : selectedModel.startsWith('ollama') ? 'ollama' : 'openai');
+    const turnProvider =
+      selectedProvider ||
+      (selectedModel.startsWith('openrouter') || selectedModel.includes('/')
+        ? 'openrouter'
+        : selectedModel.startsWith('gemini')
+          ? 'gemini'
+          : selectedModel.startsWith('claude')
+            ? 'anthropic'
+            : selectedModel.startsWith('ollama')
+              ? 'ollama'
+              : 'openai');
     const turnModel = selectedModel || 'openrouter/auto';
 
     const assistantMessageObj: ChatMessage = {
@@ -393,21 +439,20 @@ export default function CouncilChatPage() {
     try {
       const apiKey = localStorage.getItem(`framework-engine:api-key:${turnProvider}`) || '';
 
-      const roleType = personaGroup?.chairmanPersonaId === speaker.id ? 'chairman' : personaGroup?.skepticPersonaId === speaker.id ? 'skeptic' : personaGroup?.synthesizerPersonaId === speaker.id ? 'synthesizer' : 'member';
-      const savedUserName = typeof window !== 'undefined' ? localStorage.getItem('framework-engine:user_name') || undefined : undefined;
+      const savedUserName =
+        typeof window !== 'undefined'
+          ? localStorage.getItem('framework-engine:user_name') || undefined
+          : undefined;
       const basePrompt = assembleSystemPrompt({
         persona: speaker,
-        councilRole: roleType,
+        councilRole,
         userName: savedUserName,
         sessionTopic: chatSession?.title || topicQueryParam || undefined,
         responseDirective: `CRITICAL DIRECTIVE: Do NOT prepend your name or role in brackets to your response (e.g. do NOT write '[${speaker.name}]:'). Write ONLY your direct response.`,
       });
 
-      const { systemPrompt: activeSystemPrompt, messages: retentionMessages } = buildMessagesForRetention(
-        conversationHistory,
-        contextRetention,
-        basePrompt
-      );
+      const { systemPrompt: activeSystemPrompt, messages: retentionMessages } =
+        buildMessagesForRetention(conversationHistory, contextRetention, basePrompt);
 
       const apiMessages = retentionMessages.map((m) => {
         const mSpeaker = allPersonas.find((p) => p.id === m.personaId);
@@ -470,7 +515,11 @@ export default function CouncilChatPage() {
               if (dataStr === '[DONE]') continue;
               try {
                 const parsed = JSON.parse(dataStr);
-                const chunkText = parsed.text || parsed.choices?.[0]?.delta?.content || parsed.choices?.[0]?.text || '';
+                const chunkText =
+                  parsed.text ||
+                  parsed.choices?.[0]?.delta?.content ||
+                  parsed.choices?.[0]?.text ||
+                  '';
                 if (chunkText) {
                   fullContent += chunkText;
                 }
@@ -490,14 +539,20 @@ export default function CouncilChatPage() {
           const thinkMatch = fullContent.match(/<think>([\s\S]*?)<\/think>/);
           if (thinkMatch) {
             reasoningText = thinkMatch[1].trim();
-            mainContent = cleanSpeakerPrefix(fullContent.replace(/<think>[\s\S]*?<\/think>/, '').trim());
+            mainContent = cleanSpeakerPrefix(
+              fullContent.replace(/<think>[\s\S]*?<\/think>/, '').trim(),
+            );
           }
 
           const displayContent = mainContent.trim() || 'Thinking...';
 
           if (isIncognito) {
             setIncognitoMessages((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, content: displayContent, reasoning: reasoningText } : m))
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? { ...m, content: displayContent, reasoning: reasoningText }
+                  : m,
+              ),
             );
           } else {
             await db.messages.update(assistantMsgId, {
@@ -523,10 +578,11 @@ export default function CouncilChatPage() {
         }
       }
 
-      const finalCleanContent = cleanSpeakerPrefix(fullContent).trim() || '⚠️ No content generated by model turn.';
+      const finalCleanContent =
+        cleanSpeakerPrefix(fullContent).trim() || '⚠️ No content generated by model turn.';
       if (isIncognito) {
         setIncognitoMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, content: finalCleanContent } : m))
+          prev.map((m) => (m.id === assistantMsgId ? { ...m, content: finalCleanContent } : m)),
         );
       } else {
         await db.messages.update(assistantMsgId, { content: finalCleanContent });
@@ -534,10 +590,11 @@ export default function CouncilChatPage() {
       return { ...assistantMessageObj, content: finalCleanContent };
     } catch (err: any) {
       if (err.name === 'AbortError' || err.message?.includes('aborted')) {
-        const stoppedContent = cleanSpeakerPrefix(assistantMessageObj.content) || '(Turn stopped by user)';
+        const stoppedContent =
+          cleanSpeakerPrefix(assistantMessageObj.content) || '(Turn stopped by user)';
         if (isIncognito) {
           setIncognitoMessages((prev) =>
-            prev.map((m) => (m.id === assistantMsgId ? { ...m, content: stoppedContent } : m))
+            prev.map((m) => (m.id === assistantMsgId ? { ...m, content: stoppedContent } : m)),
           );
         } else {
           await db.messages.update(assistantMsgId, { content: stoppedContent });
@@ -548,17 +605,31 @@ export default function CouncilChatPage() {
       let rawText = err.message || 'Turn execution failed.';
       let userFriendlySummary = 'API Request Failed';
 
-      if (rawText.includes('429') || rawText.includes('Quota exceeded') || rawText.includes('RESOURCE_EXHAUSTED')) {
-        userFriendlySummary = 'Provider Quota / Rate Limit Exceeded (HTTP 429). Your API request limit has been reached for this model.';
-      } else if (rawText.includes('401') || rawText.includes('Missing API Key') || rawText.includes('Invalid Key')) {
-        userFriendlySummary = 'Authentication Failed (HTTP 401). Invalid or missing API key for selected provider.';
+      if (
+        rawText.includes('429') ||
+        rawText.includes('Quota exceeded') ||
+        rawText.includes('RESOURCE_EXHAUSTED')
+      ) {
+        userFriendlySummary =
+          'Provider Quota / Rate Limit Exceeded (HTTP 429). Your API request limit has been reached for this model.';
+      } else if (
+        rawText.includes('401') ||
+        rawText.includes('Missing API Key') ||
+        rawText.includes('Invalid Key')
+      ) {
+        userFriendlySummary =
+          'Authentication Failed (HTTP 401). Invalid or missing API key for selected provider.';
       } else {
         userFriendlySummary = `Upstream API Transport Error: ${rawText.slice(0, 150)}`;
       }
 
       if (isIncognito) {
         setIncognitoMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, content: userFriendlySummary, isError: true, errorDetails: rawText } : m))
+          prev.map((m) =>
+            m.id === assistantMsgId
+              ? { ...m, content: userFriendlySummary, isError: true, errorDetails: rawText }
+              : m,
+          ),
         );
       } else {
         await db.messages.update(assistantMsgId, {
@@ -567,16 +638,37 @@ export default function CouncilChatPage() {
           errorDetails: rawText,
         });
       }
-      return { ...assistantMessageObj, content: userFriendlySummary, isError: true, errorDetails: rawText };
+      return {
+        ...assistantMessageObj,
+        content: userFriendlySummary,
+        isError: true,
+        errorDetails: rawText,
+      };
     }
   };
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if ((!input.trim() && stagedFiles.length === 0) || isStreaming || councilPersonas.length === 0 || chatId === 'new') return;
+    if (
+      (!input.trim() && stagedFiles.length === 0) ||
+      isStreaming ||
+      councilPersonas.length === 0 ||
+      chatId === 'new'
+    )
+      return;
 
-    const provider = selectedProvider || (selectedModel.startsWith('gemini') ? 'gemini' : selectedModel.startsWith('claude') ? 'anthropic' : selectedModel.startsWith('ollama') ? 'ollama' : 'openai');
-    const hasAcknowledgedEgress = typeof window !== 'undefined' && localStorage.getItem('framework-engine:has_acknowledged_egress') === 'true';
+    const provider =
+      selectedProvider ||
+      (selectedModel.startsWith('gemini')
+        ? 'gemini'
+        : selectedModel.startsWith('claude')
+          ? 'anthropic'
+          : selectedModel.startsWith('ollama')
+            ? 'ollama'
+            : 'openai');
+    const hasAcknowledgedEgress =
+      typeof window !== 'undefined' &&
+      localStorage.getItem('framework-engine:has_acknowledged_egress') === 'true';
 
     if (provider !== 'ollama' && !hasAcknowledgedEgress) {
       setIsEgressModalOpen(true);
@@ -613,17 +705,7 @@ export default function CouncilChatPage() {
 
     let currentHistory = [...activeMessages, userMessageObj];
 
-    if (turnExecutionMode === 'dynamic_moderator') {
-      const turnsToExecute = Math.min(councilPersonas.length, autoPilotCap);
-      for (let i = 0; i < turnsToExecute; i++) {
-        const nextSpeaker = await selectDynamicModeratorSpeaker(councilPersonas, currentHistory);
-        const speakerIdx = councilPersonas.findIndex((p) => p.id === nextSpeaker.id);
-        setActiveSpeakerIndex(speakerIdx >= 0 ? speakerIdx : i);
-
-        const turnMsg = await executePersonaTurn(nextSpeaker, currentHistory);
-        currentHistory.push(turnMsg);
-      }
-    } else if (turnExecutionMode === 'free_dialectic') {
+    if (turnExecutionMode === 'free_dialectic') {
       // Free dialectic: executes single initial speaker turn or first member, awaiting user badge clicks
       const speaker = councilPersonas[0];
       if (speaker) {
@@ -632,24 +714,8 @@ export default function CouncilChatPage() {
         currentHistory.push(turnMsg);
       }
     } else {
-      // Round Robin Mode (default)
-      // Sort: Chairman (if set) -> Members -> Skeptic (if set)
-      const chairmanId = personaGroup?.chairmanPersonaId;
-      const skepticId = personaGroup?.skepticPersonaId;
-
-      let ordered = [...councilPersonas];
-      if (chairmanId || skepticId) {
-        const chairman = ordered.find((p) => p.id === chairmanId);
-        const skeptic = ordered.find((p) => p.id === skepticId);
-        const middleMembers = ordered.filter((p) => p.id !== chairmanId && p.id !== skepticId);
-
-        ordered = [
-          ...(chairman ? [chairman] : []),
-          ...middleMembers,
-          ...(skeptic ? [skeptic] : []),
-        ];
-      }
-
+      // Open Forum uses the roster's stable order. It does not make a hidden model call to pick speakers.
+      const ordered = [...councilPersonas];
       const turnsToExecute = Math.min(ordered.length, autoPilotCap);
       for (let i = 0; i < turnsToExecute; i++) {
         const speaker = ordered[i];
@@ -674,7 +740,7 @@ export default function CouncilChatPage() {
 
   const handleSynthesize = async () => {
     if (isStreaming || activeMessages.length === 0 || chatId === 'new') return;
-    const synth = synthesizerPersona || councilPersonas[0];
+    const synth = synthesizerPersona;
     if (!synth) return;
 
     setIsStreaming(true);
@@ -683,7 +749,8 @@ export default function CouncilChatPage() {
       id: 'msg-synth-prompt-' + Date.now(),
       chatId,
       role: 'user',
-      content: 'System Command: Synthesize all previous persona perspectives into a unified consensus briefing with action points.',
+      content:
+        'Please summarize the discussion so far. Separate agreements, disagreements, unresolved questions, and useful next steps. Do not claim a council consensus unless the discussion explicitly supports one.',
       timestamp: Date.now(),
     };
 
@@ -693,9 +760,20 @@ export default function CouncilChatPage() {
       await db.messages.add(synthPromptMessage);
     }
 
-    await executePersonaTurn(synth, [...activeMessages, synthPromptMessage]);
+    await executePersonaTurn(synth, [...activeMessages, synthPromptMessage], 'synthesizer');
     setIsStreaming(false);
   };
+
+  if (chatSession?.councilMode === 'guided_quick' || chatSession?.councilMode === 'guided_full') {
+    return (
+      <GuidedCouncilWorkspace
+        chatId={chatId}
+        chatSession={chatSession}
+        personas={allPersonas}
+        initialQuestion={topicQueryParam || undefined}
+      />
+    );
+  }
 
   return (
     <Shell>
@@ -703,7 +781,7 @@ export default function CouncilChatPage() {
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className="flex flex-col h-screen bg-[var(--color-paper)] relative"
+        className="relative flex h-screen flex-col bg-[var(--color-paper)]"
       >
         {/* Persona Selector Modal for Adding Debaters */}
         <PersonaSelectorModal
@@ -717,30 +795,33 @@ export default function CouncilChatPage() {
 
         {/* Drag and Drop Overlay */}
         {isDragging && (
-          <div className="absolute inset-0 z-50 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center text-white space-y-3 pointer-events-none">
-            <UploadCloud className="w-12 h-12 text-[var(--color-accent)] animate-bounce" />
+          <div className="backdrop-blur-xs pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center space-y-3 bg-black/60 text-white">
+            <UploadCloud className="h-12 w-12 animate-bounce text-[var(--color-accent)]" />
             <div className="font-display text-2xl">Drop files here to attach to Council</div>
-            <div className="text-xs font-mono text-white/80">Supports PNG, JPEG, TXT, MD, CSV, PDF</div>
+            <div className="font-mono text-xs text-white/80">
+              Supports PNG, JPEG, TXT, MD, CSV, PDF
+            </div>
           </div>
         )}
 
         {/* Header Bar */}
-        <header className="px-6 py-3 border-b border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] flex flex-wrap items-center justify-between gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] px-6 py-3">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-[var(--color-accent-subtle)] border border-[var(--color-accent)] flex items-center justify-center font-display text-sm text-[var(--color-accent)] font-semibold shrink-0">
-              <Users className="w-4 h-4" />
+            <div className="font-display flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-sm font-semibold text-[var(--color-accent)]">
+              <Users className="h-4 w-4" />
             </div>
             <div>
-              <div className="font-display text-lg text-[var(--color-ink)] flex items-center gap-2">
+              <div className="font-display flex items-center gap-2 text-lg text-[var(--color-ink)]">
                 {chatSession?.title || 'Council Debate Session'}
                 {isIncognito && (
-                  <span className="px-2 py-0.5 bg-[var(--color-warning)]/15 text-[var(--color-warning)] border border-[var(--color-warning)]/30 rounded text-[10px] font-mono font-semibold flex items-center gap-1">
-                    <EyeOff className="w-3 h-3" /> Incognito
+                  <span className="bg-[var(--color-warning)]/15 border-[var(--color-warning)]/30 flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-warning)]">
+                    <EyeOff className="h-3 w-3" /> Incognito
                   </span>
                 )}
               </div>
-              <div className="text-[10px] font-mono text-[var(--color-ink-muted)]">
-                {councilPersonas.length} Active Debaters • Synthesizer: {synthesizerPersona?.name || 'Default'}
+              <div className="font-mono text-[10px] text-[var(--color-ink-muted)]">
+                {councilPersonas.length} Active Debaters • Synthesizer:{' '}
+                {synthesizerPersona?.name || 'Default'}
               </div>
             </div>
           </div>
@@ -748,15 +829,15 @@ export default function CouncilChatPage() {
           <div className="flex items-center gap-2">
             {/* Context Strategy Selector */}
             <div
-              className="flex items-center gap-1.5 bg-[var(--color-paper)] border border-[var(--color-border)] px-2 py-1 rounded-[var(--radius-sm)]"
+              className="flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-paper)] px-2 py-1"
               title="Context Retention Strategy"
             >
-              <Layers className="w-3.5 h-3.5 text-[var(--color-accent)]" />
+              <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
               <select
                 value={contextRetention}
                 onChange={(e) => handleContextRetentionChange(e.target.value as any)}
                 aria-label="Select Context Retention Strategy"
-                className="bg-transparent text-xs font-mono text-[var(--color-ink)] focus:outline-none cursor-pointer"
+                className="cursor-pointer bg-transparent font-mono text-xs text-[var(--color-ink)] focus:outline-none"
               >
                 <option value="hybrid">🧠 Hybrid Context</option>
                 <option value="summary">📜 Summary Buffer</option>
@@ -767,33 +848,32 @@ export default function CouncilChatPage() {
 
             {/* Turn Execution Mode Selector */}
             <div
-              className="flex items-center gap-1.5 bg-[var(--color-paper)] border border-[var(--color-border)] px-2 py-1 rounded-[var(--radius-sm)]"
+              className="flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-paper)] px-2 py-1"
               title="Turn Execution Mode"
             >
-              <Cpu className="w-3.5 h-3.5 text-[var(--color-accent)]" />
+              <Cpu className="h-3.5 w-3.5 text-[var(--color-accent)]" />
               <select
                 value={turnExecutionMode}
                 onChange={(e) => handleModeChange(e.target.value as any)}
                 aria-label="Select Turn Execution Mode"
-                className="bg-transparent text-xs font-mono text-[var(--color-ink)] focus:outline-none cursor-pointer"
+                className="cursor-pointer bg-transparent font-mono text-xs text-[var(--color-ink)] focus:outline-none"
               >
                 <option value="round_robin">🔄 Round Robin</option>
-                <option value="dynamic_moderator">🧠 Dynamic Moderator</option>
                 <option value="free_dialectic">💬 Free Dialectic</option>
               </select>
             </div>
 
             {/* Auto-Pilot Turn Cap Selector (1 to 12 turns) */}
             <div
-              className="flex items-center gap-1.5 bg-[var(--color-paper)] border border-[var(--color-border)] px-2 py-1 rounded-[var(--radius-sm)]"
+              className="flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-paper)] px-2 py-1"
               title="Auto-Pilot Turn Limit Cap"
             >
-              <Sliders className="w-3.5 h-3.5 text-[var(--color-accent)]" />
+              <Sliders className="h-3.5 w-3.5 text-[var(--color-accent)]" />
               <select
                 value={autoPilotCap}
                 onChange={(e) => handleCapChange(Number(e.target.value))}
                 aria-label="Select Auto-Pilot Turn Cap Limit"
-                className="bg-transparent text-xs font-mono text-[var(--color-ink)] focus:outline-none cursor-pointer"
+                className="cursor-pointer bg-transparent font-mono text-xs text-[var(--color-ink)] focus:outline-none"
               >
                 {Array.from({ length: 12 }, (_, i) => i + 1).map((num) => (
                   <option key={num} value={num}>
@@ -822,11 +902,15 @@ export default function CouncilChatPage() {
             {/* Cost & Token Estimation Calculator Button */}
             <button
               onClick={() => setIsCostModalOpen(!isCostModalOpen)}
-              className="btn-hallmark text-xs gap-1.5 focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] font-mono text-[var(--color-accent)] border-[var(--color-accent)]/30"
+              className="btn-hallmark border-[var(--color-accent)]/30 gap-1.5 font-mono text-xs text-[var(--color-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
               title="View Estimated Token Budget and API Cost Breakdown"
             >
-              <Calculator className="w-3.5 h-3.5" />
-              <span>{costEstimate.isLocal ? 'Free (Local)' : `~$${costEstimate.estimatedCostUsd.toFixed(3)}`}</span>
+              <Calculator className="h-3.5 w-3.5" />
+              <span>
+                {costEstimate.isLocal
+                  ? 'Free (Local)'
+                  : `~$${costEstimate.estimatedCostUsd.toFixed(3)}`}
+              </span>
             </button>
 
             {/* Incognito Toggle */}
@@ -838,12 +922,14 @@ export default function CouncilChatPage() {
                 }
               }}
               aria-label="Toggle Incognito Conversation Mode"
-              className={`btn-hallmark text-xs gap-1.5 focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
-                isIncognito ? 'bg-[var(--color-warning)]/20 text-[var(--color-warning)] border-[var(--color-warning)]/40 font-semibold' : ''
+              className={`btn-hallmark gap-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+                isIncognito
+                  ? 'bg-[var(--color-warning)]/20 border-[var(--color-warning)]/40 font-semibold text-[var(--color-warning)]'
+                  : ''
               }`}
               title="Toggle Memory-Only Incognito Mode"
             >
-              <EyeOff className="w-3.5 h-3.5" />
+              <EyeOff className="h-3.5 w-3.5" />
               {isIncognito ? 'Incognito On' : 'Incognito'}
             </button>
 
@@ -851,12 +937,14 @@ export default function CouncilChatPage() {
             <button
               onClick={() => setIsSearchOpen(!isSearchOpen)}
               aria-label="Toggle Conversation Search"
-              className={`btn-hallmark text-xs gap-1.5 focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
-                isSearchOpen ? 'bg-[var(--color-accent-subtle)] border-[var(--color-accent)] text-[var(--color-accent)]' : ''
+              className={`btn-hallmark gap-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] ${
+                isSearchOpen
+                  ? 'border-[var(--color-accent)] bg-[var(--color-accent-subtle)] text-[var(--color-accent)]'
+                  : ''
               }`}
               title="Search conversation (Cmd+F / Ctrl+F)"
             >
-              <Search className="w-3.5 h-3.5" />
+              <Search className="h-3.5 w-3.5" />
             </button>
 
             {/* Export Session Transcript Button */}
@@ -864,10 +952,10 @@ export default function CouncilChatPage() {
               onClick={handleExportTranscript}
               disabled={activeMessages.length === 0}
               aria-label="Export Council Debate Transcript as Markdown"
-              className="btn-hallmark text-xs gap-1.5 focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] disabled:opacity-40"
+              className="btn-hallmark gap-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] disabled:opacity-40"
               title="Export Debate Transcript (.md)"
             >
-              <Download className="w-3.5 h-3.5" /> Export (.md)
+              <Download className="h-3.5 w-3.5" /> Export (.md)
             </button>
           </div>
         </header>
@@ -886,12 +974,12 @@ export default function CouncilChatPage() {
 
         {/* Cost & Token Estimation Calculator Popover Modal */}
         {isCostModalOpen && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-            <div className="bg-[var(--color-paper)] border border-[var(--color-border-hairline)] rounded-[var(--radius-lg)] max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="backdrop-blur-xs fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="animate-in fade-in zoom-in-95 w-full max-w-md space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-hairline)] bg-[var(--color-paper)] p-6 shadow-2xl duration-150">
               <div className="flex items-center justify-between border-b border-[var(--color-border-hairline)] pb-3">
                 <div className="flex items-center gap-2">
-                  <Calculator className="w-5 h-5 text-[var(--color-accent)]" />
-                  <h3 className="text-sm font-semibold text-[var(--color-ink)] font-mono">
+                  <Calculator className="h-5 w-5 text-[var(--color-accent)]" />
+                  <h3 className="font-mono text-sm font-semibold text-[var(--color-ink)]">
                     Council Debate Cost & Token Budget
                   </h3>
                 </div>
@@ -899,43 +987,56 @@ export default function CouncilChatPage() {
                   onClick={() => setIsCostModalOpen(false)}
                   className="p-1 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
 
               <div className="space-y-3 font-mono text-xs">
-                <div className="p-3 bg-[var(--color-paper-2)] border border-[var(--color-border-hairline)] rounded-[var(--radius-sm)] space-y-1">
-                  <div className="text-[10px] text-[var(--color-ink-muted)] uppercase tracking-wider">Active Configuration</div>
-                  <div className="text-[var(--color-ink)] font-semibold">
-                    {activeDebaterIds.length} Active Debaters • Cap: {autoPilotCap} Turns • {selectedModel} ({selectedProvider})
+                <div className="space-y-1 rounded-[var(--radius-sm)] border border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-[var(--color-ink-muted)]">
+                    Active Configuration
+                  </div>
+                  <div className="font-semibold text-[var(--color-ink)]">
+                    {activeDebaterIds.length} Active Debaters • Cap: {autoPilotCap} Turns •{' '}
+                    {selectedModel} ({selectedProvider})
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="p-3 bg-[var(--color-paper-2)] border border-[var(--color-border-hairline)] rounded-[var(--radius-sm)]">
-                    <div className="text-[10px] text-[var(--color-ink-muted)] uppercase">Est. Input Tokens</div>
-                    <div className="text-sm font-semibold text-[var(--color-ink)] mt-1">
+                  <div className="rounded-[var(--radius-sm)] border border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] p-3">
+                    <div className="text-[10px] uppercase text-[var(--color-ink-muted)]">
+                      Est. Input Tokens
+                    </div>
+                    <div className="mt-1 text-sm font-semibold text-[var(--color-ink)]">
                       ~{costEstimate.estimatedInputTokens.toLocaleString()}
                     </div>
                   </div>
 
-                  <div className="p-3 bg-[var(--color-paper-2)] border border-[var(--color-border-hairline)] rounded-[var(--radius-sm)]">
-                    <div className="text-[10px] text-[var(--color-ink-muted)] uppercase">Est. Output Tokens</div>
-                    <div className="text-sm font-semibold text-[var(--color-ink)] mt-1">
+                  <div className="rounded-[var(--radius-sm)] border border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] p-3">
+                    <div className="text-[10px] uppercase text-[var(--color-ink-muted)]">
+                      Est. Output Tokens
+                    </div>
+                    <div className="mt-1 text-sm font-semibold text-[var(--color-ink)]">
                       ~{costEstimate.estimatedOutputTokens.toLocaleString()}
                     </div>
                   </div>
                 </div>
 
-                <div className="p-3 bg-[var(--color-accent-subtle)] border border-[var(--color-accent)]/30 rounded-[var(--radius-sm)] flex items-center justify-between">
+                <div className="border-[var(--color-accent)]/30 flex items-center justify-between rounded-[var(--radius-sm)] border bg-[var(--color-accent-subtle)] p-3">
                   <div>
-                    <div className="text-[10px] uppercase text-[var(--color-accent)] font-semibold">Total Estimated Cost</div>
+                    <div className="text-[10px] font-semibold uppercase text-[var(--color-accent)]">
+                      Total Estimated Cost
+                    </div>
                     <div className="text-[10px] text-[var(--color-ink-muted)]">
-                      {costEstimate.isLocal ? 'Local Ollama Daemon (No API Charges)' : 'Pay-as-you-go API Token Proxy Rate'}
+                      {costEstimate.isLocal
+                        ? 'Local Ollama Daemon (No API Charges)'
+                        : 'Pay-as-you-go API Token Proxy Rate'}
                     </div>
                   </div>
                   <div className="text-lg font-bold text-[var(--color-accent)]">
-                    {costEstimate.isLocal ? '$0.00' : `~$${costEstimate.estimatedCostUsd.toFixed(4)}`}
+                    {costEstimate.isLocal
+                      ? '$0.00'
+                      : `~$${costEstimate.estimatedCostUsd.toFixed(4)}`}
                   </div>
                 </div>
               </div>
@@ -943,7 +1044,7 @@ export default function CouncilChatPage() {
               <div className="flex items-center justify-end pt-2">
                 <button
                   onClick={() => setIsCostModalOpen(false)}
-                  className="px-4 py-1.5 text-xs font-mono bg-[var(--color-paper-2)] border border-[var(--color-border)] rounded-[var(--radius-md)] text-[var(--color-ink)] hover:bg-[var(--color-paper)] transition-colors"
+                  className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-paper-2)] px-4 py-1.5 font-mono text-xs text-[var(--color-ink)] transition-colors hover:bg-[var(--color-paper)]"
                 >
                   Close Calculator
                 </button>
@@ -953,16 +1054,18 @@ export default function CouncilChatPage() {
         )}
 
         {/* Debater Roster Strip with + Add Agent Button */}
-        <div className="px-6 py-2 bg-[var(--color-paper)] border-b border-[var(--color-border-hairline)] flex items-center justify-between overflow-x-auto gap-4">
+        <div className="flex items-center justify-between gap-4 overflow-x-auto border-b border-[var(--color-border-hairline)] bg-[var(--color-paper)] px-6 py-2">
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-ink-muted)] shrink-0">Debaters:</span>
+            <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-[var(--color-ink-muted)]">
+              Debaters:
+            </span>
             {councilPersonas.map((p, idx) => (
               <div
                 key={p.id}
-                className={`px-2.5 py-1 rounded-full text-xs font-mono border flex items-center gap-1.5 transition-all shrink-0 ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs transition-all ${
                   activeSpeakerIndex === idx
-                    ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)] shadow-xs animate-pulse'
-                    : 'bg-[var(--color-paper-2)] border-[var(--color-border)] text-[var(--color-ink)] hover:border-[var(--color-accent)]'
+                    ? 'shadow-xs animate-pulse border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                    : 'border-[var(--color-border)] bg-[var(--color-paper-2)] text-[var(--color-ink)] hover:border-[var(--color-accent)]'
                 }`}
               >
                 <button
@@ -970,9 +1073,9 @@ export default function CouncilChatPage() {
                   onClick={() => handleTriggerSinglePersona(p)}
                   disabled={isStreaming}
                   aria-label={`Trigger reply from ${p.name}`}
-                  className="flex items-center gap-1.5 focus:outline-none cursor-pointer"
+                  className="flex cursor-pointer items-center gap-1.5 focus:outline-none"
                 >
-                  <span className="w-2 h-2 rounded-full bg-[var(--color-accent)] shrink-0" />
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-accent)]" />
                   <span>@{p.name}</span>
                 </button>
                 {councilPersonas.length > 1 && (
@@ -984,10 +1087,10 @@ export default function CouncilChatPage() {
                     }}
                     disabled={isStreaming}
                     aria-label={`Remove ${p.name} from active council`}
-                    className="ml-0.5 p-0.5 rounded-full hover:bg-red-500/20 hover:text-red-500 text-[var(--color-ink-muted)] transition-colors cursor-pointer focus:outline-none"
+                    className="ml-0.5 cursor-pointer rounded-full p-0.5 text-[var(--color-ink-muted)] transition-colors hover:bg-red-500/20 hover:text-red-500 focus:outline-none"
                     title={`Remove ${p.name} from Council`}
                   >
-                    <X className="w-3 h-3" />
+                    <X className="h-3 w-3" />
                   </button>
                 )}
               </div>
@@ -996,31 +1099,34 @@ export default function CouncilChatPage() {
             <button
               onClick={() => setIsSelectorOpen(true)}
               aria-label="Add debater persona to Council"
-              className="px-2.5 py-1 rounded-full text-xs font-mono border border-dashed border-[var(--color-border)] text-[var(--color-ink-muted)] hover:text-[var(--color-accent)] hover:border-[var(--color-accent)] flex items-center gap-1 transition-colors shrink-0 focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
+              className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-[var(--color-border)] px-2.5 py-1 font-mono text-xs text-[var(--color-ink-muted)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
               title="Add persona to active council"
             >
-              <Plus className="w-3 h-3" /> Add Agent
+              <Plus className="h-3 w-3" /> Add Agent
             </button>
           </div>
 
           <button
             onClick={handleSynthesize}
             disabled={isStreaming || activeMessages.length === 0}
-            aria-label="Synthesize Council Debate consensus"
-            className="btn-hallmark text-xs gap-1.5 text-[var(--color-accent)] border-[var(--color-accent)]/30 hover:bg-[var(--color-accent-subtle)] shrink-0 focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] disabled:opacity-40"
+            aria-label="Request an Open Forum summary"
+            className="btn-hallmark border-[var(--color-accent)]/30 shrink-0 gap-1.5 text-xs text-[var(--color-accent)] hover:bg-[var(--color-accent-subtle)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] disabled:opacity-40"
           >
-            <Sparkles className="w-3.5 h-3.5" /> Synthesize Consensus
+            <Sparkles className="h-3.5 w-3.5" /> Request Summary
           </button>
         </div>
 
         {/* Message Stream */}
-        <div className="flex-1 overflow-y-auto p-4 md:p-8 space-y-4 max-w-4xl mx-auto w-full">
+        <div className="mx-auto w-full max-w-4xl flex-1 space-y-4 overflow-y-auto p-4 md:p-8">
           {activeMessages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
-              <Users className="w-10 h-10 text-[var(--color-accent)] opacity-60" />
-              <h2 className="font-display text-2xl text-[var(--color-ink)]">Initiate Council Debate</h2>
-              <p className="text-xs text-[var(--color-ink-muted)] leading-relaxed">
-                Submit a dilemma to trigger sequential round-robin analysis across your active debater roster.
+            <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center space-y-3 text-center">
+              <Users className="h-10 w-10 text-[var(--color-accent)] opacity-60" />
+              <h2 className="font-display text-2xl text-[var(--color-ink)]">
+                Initiate Council Debate
+              </h2>
+              <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">
+                Submit a dilemma to trigger sequential round-robin analysis across your active
+                debater roster.
               </p>
             </div>
           ) : (
@@ -1041,18 +1147,27 @@ export default function CouncilChatPage() {
 
         {/* Full-window Drag & Drop Overlay (Gap 16.1) */}
         {isDragging && (
-          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center border-4 border-dashed border-[var(--color-accent)] text-white font-mono text-sm space-y-3 animate-in fade-in duration-150">
-            <UploadCloud className="w-12 h-12 text-[var(--color-accent)] animate-bounce" />
-            <span className="font-display text-2xl text-white">Drop files here to attach to Council debate</span>
-            <span className="text-xs text-white/70">Images (max 5MB), TXT/MD/CSV/JSON/PDF (max 1MB, total max 10MB)</span>
+          <div className="backdrop-blur-xs animate-in fade-in fixed inset-0 z-50 flex flex-col items-center justify-center space-y-3 border-4 border-dashed border-[var(--color-accent)] bg-black/70 font-mono text-sm text-white duration-150">
+            <UploadCloud className="h-12 w-12 animate-bounce text-[var(--color-accent)]" />
+            <span className="font-display text-2xl text-white">
+              Drop files here to attach to Council debate
+            </span>
+            <span className="text-xs text-white/70">
+              Images (max 5MB), TXT/MD/CSV/JSON/PDF (max 1MB, total max 10MB)
+            </span>
           </div>
         )}
 
         {/* Attachment Error / Compatibility Warning Toast (Gap 16.3 & 16.5) */}
         {attachmentError && (
-          <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 text-amber-500 text-xs font-mono flex items-center justify-between">
+          <div className="flex items-center justify-between border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 font-mono text-xs text-amber-500">
             <span>{attachmentError}</span>
-            <button onClick={() => setAttachmentError(null)} className="text-amber-500 hover:text-white text-xs px-1">✕</button>
+            <button
+              onClick={() => setAttachmentError(null)}
+              className="px-1 text-xs text-amber-500 hover:text-white"
+            >
+              ✕
+            </button>
           </div>
         )}
 
@@ -1064,16 +1179,19 @@ export default function CouncilChatPage() {
         />
 
         {/* Input Bar */}
-        <form onSubmit={handleSend} className="p-4 border-t border-[var(--color-border-hairline)] bg-[var(--color-paper-2)]">
-          <div className="max-w-3xl mx-auto relative flex items-center gap-2">
+        <form
+          onSubmit={handleSend}
+          className="border-t border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] p-4"
+        >
+          <div className="relative mx-auto flex max-w-3xl items-center gap-2">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               aria-label="Attach file"
-              className="p-2 text-[var(--color-ink-muted)] hover:text-[var(--color-accent)] rounded focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)] transition-colors shrink-0"
+              className="shrink-0 rounded p-2 text-[var(--color-ink-muted)] transition-colors hover:text-[var(--color-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
               title="Attach File (Images, TXT, MD, CSV, PDF)"
             >
-              <Paperclip className="w-5 h-5" />
+              <Paperclip className="h-5 w-5" />
             </button>
             <input
               type="file"
@@ -1084,7 +1202,7 @@ export default function CouncilChatPage() {
               className="hidden"
             />
 
-            <div className="flex-1 relative flex items-center">
+            <div className="relative flex flex-1 items-center">
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -1096,7 +1214,7 @@ export default function CouncilChatPage() {
                 }}
                 placeholder="Submit dilemma for Council debate... (Shift+Enter for new line)"
                 rows={2}
-                className="w-full pr-12 pl-4 py-3 text-sm bg-[var(--color-paper)] border border-[var(--color-border)] rounded-[var(--radius-md)] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-focus)] focus:ring-1 focus:ring-[var(--color-focus)] resize-none"
+                className="w-full resize-none rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-paper)] py-3 pl-4 pr-12 text-sm text-[var(--color-ink)] focus:border-[var(--color-focus)] focus:outline-none focus:ring-1 focus:ring-[var(--color-focus)]"
               />
               <button
                 type={isStreaming ? 'button' : 'submit'}
@@ -1108,9 +1226,9 @@ export default function CouncilChatPage() {
                 }}
                 disabled={!input.trim() && stagedFiles.length === 0 && !isStreaming}
                 aria-label={isStreaming ? 'Stop Council debate' : 'Launch Council debate'}
-                className="absolute right-3 p-2 bg-[var(--color-accent)] text-white rounded-[var(--radius-sm)] hover:bg-[var(--color-accent-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)] active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
+                className="absolute right-3 rounded-[var(--radius-sm)] bg-[var(--color-accent)] p-2 text-white transition-all hover:bg-[var(--color-accent-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
               >
-                {isStreaming ? <Square className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                {isStreaming ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               </button>
             </div>
           </div>

@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { db } from '@/lib/db';
-import type { Persona, ChatSession, ChatMessage, PersonaGroup } from '@/types';
+import type { CouncilRun, Persona, ChatSession, ChatMessage, PersonaGroup } from '@/types';
 import type { BackupManifest } from '@/components/settings/RestorePreviewModal';
 
 /**
@@ -37,6 +37,7 @@ export async function parseBackupFile(file: File): Promise<BackupManifest> {
     const messages = await readEntityJson('messages.json');
     const groups = await readEntityJson('groups.json');
     const usage = await readEntityJson('usage.json');
+    const councilRuns = await readEntityJson('council-runs.json');
 
     return {
       version: manifestObj.version || 'framework-engine.backup/v1',
@@ -47,8 +48,9 @@ export async function parseBackupFile(file: File): Promise<BackupManifest> {
         messages: messages.length,
         groups: groups.length,
         usage: usage.length,
+        councilRuns: councilRuns.length,
       },
-      data: { personas, chats, messages, groups, usage },
+      data: { personas, chats, messages, groups, usage, councilRuns },
     };
   } else {
     // Raw JSON file fallback
@@ -65,6 +67,7 @@ export async function parseBackupFile(file: File): Promise<BackupManifest> {
           messages: parsed.data.messages?.length || 0,
           groups: parsed.data.groups?.length || 0,
           usage: parsed.data.usage?.length || 0,
+          councilRuns: parsed.data.councilRuns?.length || 0,
         },
         data: parsed.data,
       };
@@ -84,7 +87,7 @@ export async function executeBackupRestore(
     restoreChats: boolean;
     restoreGroups?: boolean;
     conflictStrategy: 'replace' | 'duplicate' | 'skip';
-  }
+  },
 ): Promise<{ personasRestored: number; chatsRestored: number; groupsRestored: number }> {
   let personasRestored = 0;
   let chatsRestored = 0;
@@ -95,10 +98,13 @@ export async function executeBackupRestore(
   const existingPersonas = await db.personas.toArray();
   const existingChats = await db.chats.toArray();
   const existingGroups = await db.groups.toArray();
+  const existingCouncilRuns = await db.councilRuns.toArray();
 
   const existingPersonaIds = new Set(existingPersonas.map((p) => p.id));
   const existingChatIds = new Set(existingChats.map((c) => c.id));
   const existingGroupIds = new Set(existingGroups.map((g) => g.id));
+  const existingCouncilRunIds = new Set(existingCouncilRuns.map((run) => run.id));
+  const restoredChatIdMap = new Map<string, string>();
 
   // 1. Restore Personas
   if (options.restorePersonas && manifest.data.personas) {
@@ -128,6 +134,7 @@ export async function executeBackupRestore(
         const newChatId = 'c-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4);
         toSaveChat.id = newChatId;
         toSaveChat.title = `${c.title || 'Chat'} (Imported)`;
+        restoredChatIdMap.set(c.id, newChatId);
 
         // Remap messages to new chat ID
         if (manifest.data.messages) {
@@ -152,6 +159,23 @@ export async function executeBackupRestore(
 
       await db.chats.put(toSaveChat);
       chatsRestored++;
+    }
+
+    // Restore Council protocol records only with their parent chat sessions.
+    for (const run of manifest.data.councilRuns || []) {
+      const targetChatId = restoredChatIdMap.get(run.chatId) || run.chatId;
+      if (!targetChatId) continue;
+      const exists = existingCouncilRunIds.has(run.id);
+      if (exists && options.conflictStrategy === 'skip') continue;
+      const restoredRun: CouncilRun = {
+        ...run,
+        id:
+          exists && options.conflictStrategy === 'duplicate'
+            ? 'run-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4)
+            : run.id,
+        chatId: targetChatId,
+      };
+      await db.councilRuns.put(restoredRun);
     }
   }
 

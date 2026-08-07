@@ -11,6 +11,8 @@ Council discussions can multiply provider calls, cost, and latency. Earlier mate
 
 Council generates persona turns sequentially. Each run defaults to six generated turns and permits a user-selected range of one through twelve, with twelve as a hard cap. Auto-Pilot is off by default. The user confirms the planned run and its available or explicitly unknown cost estimate before execution. Summarization is opt-in and off by default.
 
+The limit applies to every model inference in a Council run: deliberator responses, a synthesizer or Chair verdict, and any user-approved repair or retry. It is not merely a count of visible roster turns. Guided Deliberation must calculate its complete phase plan before it starts and may run only when that plan fits the selected limit; Quick three-seat deliberation uses seven calls and Full three-seat deliberation uses ten. The six-call default remains appropriate for Open Forum and is not an exemption from the overall cap.
+
 ## Rationale
 
 Sequential turns preserve conversational context and make speaker order, cancellation, and spend visible. A firm cap prevents accidental unbounded automation.

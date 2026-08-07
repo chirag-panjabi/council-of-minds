@@ -8,7 +8,7 @@ const FALLBACK_CHAINS: Record<string, string[]> = {
   // OpenAI
   'gpt-4o': ['gpt-4o-mini', 'gpt-3.5-turbo'],
   'o3-mini': ['gpt-4o-mini'],
-  'o1': ['gpt-4o', 'gpt-4o-mini'],
+  o1: ['gpt-4o', 'gpt-4o-mini'],
 
   // Anthropic
   'claude-3-7-sonnet-20250219': ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022'],
@@ -34,11 +34,20 @@ export async function POST(req: NextRequest) {
     const apiKey = req.headers.get('x-api-key');
     const body = await req.json();
     const { model: requestedModel = 'default', messages, systemPrompt, temperature = 0.7 } = body;
+    const requestedMaxOutputTokens = Number(body.maxOutputTokens);
+    const maxOutputTokens = Number.isFinite(requestedMaxOutputTokens)
+      ? Math.min(Math.max(Math.floor(requestedMaxOutputTokens), 64), 16384)
+      : 4096;
 
-    if (!apiKey && provider !== 'ollama' && provider !== 'mock' && requestedModel !== 'mock-dialectic') {
+    if (
+      !apiKey &&
+      provider !== 'ollama' &&
+      provider !== 'mock' &&
+      requestedModel !== 'mock-dialectic'
+    ) {
       return NextResponse.json(
         { error: 'Missing API Key for provider: ' + provider },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -46,7 +55,11 @@ export async function POST(req: NextRequest) {
     const decoder = new TextDecoder();
 
     // Mock / Dry-Run Provider Handler (Gap 11.2)
-    if (provider === 'mock' || requestedModel === 'mock-dialectic' || requestedModel?.startsWith('mock/')) {
+    if (
+      provider === 'mock' ||
+      requestedModel === 'mock-dialectic' ||
+      requestedModel?.startsWith('mock/')
+    ) {
       const mockStream = new ReadableStream({
         async start(controller) {
           const responseText = `[Mock Dialectic Stream] Synthetic response generated for offline dry-run testing. Persona active for model target '${requestedModel}'. Zero-API-key simulation completed successfully.`;
@@ -71,7 +84,12 @@ export async function POST(req: NextRequest) {
     }
 
     // Truncate messages to fit target model context window limit
-    const truncatedMessages = truncateMessagesForModel(messages, requestedModel, systemPrompt);
+    const truncatedMessages = truncateMessagesForModel(
+      messages,
+      requestedModel,
+      systemPrompt,
+      maxOutputTokens,
+    );
 
     const fullMessages = systemPrompt
       ? [{ role: 'system', content: systemPrompt }, ...truncatedMessages]
@@ -95,6 +113,7 @@ export async function POST(req: NextRequest) {
           messages: fullMessages,
           stream: true,
           temperature,
+          max_tokens: maxOutputTokens,
           stream_options: { include_usage: true },
         }),
       });
@@ -103,7 +122,7 @@ export async function POST(req: NextRequest) {
         const errorText = await response.text();
         return NextResponse.json(
           { error: redactSensitiveData(errorText) },
-          { status: response.status }
+          { status: response.status },
         );
       }
 
@@ -131,12 +150,16 @@ export async function POST(req: NextRequest) {
                   controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`));
                 }
                 if (parsed.usage) {
-                  controller.enqueue(encoder.encode(`data: ${JSON.stringify({
-                    usage: {
-                      promptTokens: parsed.usage.prompt_tokens || 0,
-                      completionTokens: parsed.usage.completion_tokens || 0,
-                    }
-                  })}\n\n`));
+                  controller.enqueue(
+                    encoder.encode(
+                      `data: ${JSON.stringify({
+                        usage: {
+                          promptTokens: parsed.usage.prompt_tokens || 0,
+                          completionTokens: parsed.usage.completion_tokens || 0,
+                        },
+                      })}\n\n`,
+                    ),
+                  );
                 }
               } catch {}
             }
@@ -178,6 +201,7 @@ export async function POST(req: NextRequest) {
             messages: fullMessages,
             stream: true,
             temperature,
+            max_tokens: maxOutputTokens,
             stream_options: { include_usage: true },
           }),
         });
@@ -200,7 +224,9 @@ export async function POST(req: NextRequest) {
             if (isFallback && !hasSentFallbackMeta) {
               hasSentFallbackMeta = true;
               controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ meta: { fallbackModel: currentModel, originalModel: requestedModel } })}\n\n`)
+                encoder.encode(
+                  `data: ${JSON.stringify({ meta: { fallbackModel: currentModel, originalModel: requestedModel } })}\n\n`,
+                ),
               );
             }
           },
@@ -224,12 +250,16 @@ export async function POST(req: NextRequest) {
                     controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`));
                   }
                   if (parsed.usage) {
-                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({
-                      usage: {
-                        promptTokens: parsed.usage.prompt_tokens || 0,
-                        completionTokens: parsed.usage.completion_tokens || 0,
-                      }
-                    })}\n\n`));
+                    controller.enqueue(
+                      encoder.encode(
+                        `data: ${JSON.stringify({
+                          usage: {
+                            promptTokens: parsed.usage.prompt_tokens || 0,
+                            completionTokens: parsed.usage.completion_tokens || 0,
+                          },
+                        })}\n\n`,
+                      ),
+                    );
                   }
                 } catch {}
               }
@@ -252,7 +282,10 @@ export async function POST(req: NextRequest) {
 
     // 2. Anthropic Provider
     if (provider === 'anthropic') {
-      const candidates = getModelCandidates('anthropic', requestedModel || 'claude-3-5-sonnet-20241022');
+      const candidates = getModelCandidates(
+        'anthropic',
+        requestedModel || 'claude-3-5-sonnet-20241022',
+      );
       const anthropicMessages = messages.map((m: any) => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
         content: m.content,
@@ -276,7 +309,7 @@ export async function POST(req: NextRequest) {
             model: currentModel,
             system: systemPrompt || undefined,
             messages: anthropicMessages,
-            max_tokens: 4096,
+            max_tokens: maxOutputTokens,
             stream: true,
           }),
         });
@@ -298,7 +331,9 @@ export async function POST(req: NextRequest) {
             if (isFallback && !hasSentFallbackMeta) {
               hasSentFallbackMeta = true;
               controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ meta: { fallbackModel: currentModel, originalModel: requestedModel } })}\n\n`)
+                encoder.encode(
+                  `data: ${JSON.stringify({ meta: { fallbackModel: currentModel, originalModel: requestedModel } })}\n\n`,
+                ),
               );
             }
           },
@@ -314,15 +349,21 @@ export async function POST(req: NextRequest) {
                 try {
                   const parsed = JSON.parse(dataStr);
                   if (parsed.type === 'content_block_delta' && parsed.delta?.text) {
-                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: parsed.delta.text })}\n\n`));
+                    controller.enqueue(
+                      encoder.encode(`data: ${JSON.stringify({ text: parsed.delta.text })}\n\n`),
+                    );
                   }
                   if (parsed.type === 'message_delta' && parsed.usage) {
-                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({
-                      usage: {
-                        promptTokens: 0,
-                        completionTokens: parsed.usage.output_tokens || 0,
-                      }
-                    })}\n\n`));
+                    controller.enqueue(
+                      encoder.encode(
+                        `data: ${JSON.stringify({
+                          usage: {
+                            promptTokens: 0,
+                            completionTokens: parsed.usage.output_tokens || 0,
+                          },
+                        })}\n\n`,
+                      ),
+                    );
                   }
                 } catch {}
               }
@@ -365,6 +406,7 @@ export async function POST(req: NextRequest) {
           body: JSON.stringify({
             systemInstruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
             contents,
+            generationConfig: { maxOutputTokens },
           }),
         });
 
@@ -385,7 +427,9 @@ export async function POST(req: NextRequest) {
             if (isFallback && !hasSentFallbackMeta) {
               hasSentFallbackMeta = true;
               controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ meta: { fallbackModel: currentModel, originalModel: requestedModel } })}\n\n`)
+                encoder.encode(
+                  `data: ${JSON.stringify({ meta: { fallbackModel: currentModel, originalModel: requestedModel } })}\n\n`,
+                ),
               );
             }
           },
@@ -409,12 +453,16 @@ export async function POST(req: NextRequest) {
                     controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`));
                   }
                   if (parsed.usageMetadata) {
-                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({
-                      usage: {
-                        promptTokens: parsed.usageMetadata.promptTokenCount || 0,
-                        completionTokens: parsed.usageMetadata.candidatesTokenCount || 0,
-                      }
-                    })}\n\n`));
+                    controller.enqueue(
+                      encoder.encode(
+                        `data: ${JSON.stringify({
+                          usage: {
+                            promptTokens: parsed.usageMetadata.promptTokenCount || 0,
+                            completionTokens: parsed.usageMetadata.candidatesTokenCount || 0,
+                          },
+                        })}\n\n`,
+                      ),
+                    );
                   }
                 } catch {}
               }
@@ -454,6 +502,7 @@ export async function POST(req: NextRequest) {
             prompt: messages[messages.length - 1]?.content || '',
             system: systemPrompt,
             stream: true,
+            options: { num_predict: maxOutputTokens },
           }),
         });
 
@@ -474,7 +523,9 @@ export async function POST(req: NextRequest) {
             if (isFallback && !hasSentFallbackMeta) {
               hasSentFallbackMeta = true;
               controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ meta: { fallbackModel: currentModel, originalModel: requestedModel } })}\n\n`)
+                encoder.encode(
+                  `data: ${JSON.stringify({ meta: { fallbackModel: currentModel, originalModel: requestedModel } })}\n\n`,
+                ),
               );
             }
           },
@@ -493,12 +544,16 @@ export async function POST(req: NextRequest) {
                   controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`));
                 }
                 if (parsed.prompt_eval_count || parsed.eval_count) {
-                  controller.enqueue(encoder.encode(`data: ${JSON.stringify({
-                    usage: {
-                      promptTokens: parsed.prompt_eval_count || 0,
-                      completionTokens: parsed.eval_count || 0,
-                    }
-                  })}\n\n`));
+                  controller.enqueue(
+                    encoder.encode(
+                      `data: ${JSON.stringify({
+                        usage: {
+                          promptTokens: parsed.prompt_eval_count || 0,
+                          completionTokens: parsed.eval_count || 0,
+                        },
+                      })}\n\n`,
+                    ),
+                  );
                 }
               } catch {}
             }
@@ -518,8 +573,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ error: 'Unsupported provider: ' + redactSensitiveData(provider) }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Unsupported provider: ' + redactSensitiveData(provider) },
+      { status: 400 },
+    );
   } catch (err: any) {
-    return NextResponse.json({ error: redactSensitiveData(err.message) || 'Internal proxy error' }, { status: 500 });
+    return NextResponse.json(
+      { error: redactSensitiveData(err.message) || 'Internal proxy error' },
+      { status: 500 },
+    );
   }
 }

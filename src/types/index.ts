@@ -1,5 +1,11 @@
 export type ModelProvider = 'openai' | 'anthropic' | 'gemini' | 'ollama' | 'openrouter' | 'mock';
 
+export type CouncilMode = 'guided_quick' | 'guided_full' | 'open_forum';
+export type CouncilRunStatus =
+  'draft' | 'running' | 'paused' | 'completed' | 'cancelled' | 'failed';
+export type CouncilRunPhase = 'setup' | 'phase_1' | 'phase_2' | 'phase_3' | 'chair' | 'complete';
+export type CouncilPhaseRecordStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+
 export interface PersonaRevision {
   id: string;
   version: number;
@@ -65,6 +71,8 @@ export interface ChatSession {
   contextRetention?: 'stateless' | 'summary' | 'hybrid' | 'infinite';
   turnExecutionMode?: 'round_robin' | 'dynamic_moderator' | 'free_dialectic';
   autoPilotCap?: number;
+  councilMode?: CouncilMode;
+  councilCallBudget?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -80,6 +88,10 @@ export interface ChatMessage {
   timestamp: number;
   isError?: boolean;
   errorDetails?: string; // Collapsible raw diagnostic JSON or stack trace
+  councilRunId?: string;
+  councilPhase?: CouncilRunPhase;
+  councilSeatId?: string;
+  isCouncilAudit?: boolean;
 }
 
 export interface MessageAttachment {
@@ -100,4 +112,71 @@ export interface UsageRecord {
   promptTokens: number;
   completionTokens: number;
   timestamp: number;
+  councilRunId?: string;
+}
+
+export interface CouncilDecisionCandidate {
+  id: string;
+  label: string;
+}
+
+export interface CouncilDecisionBriefSnapshot {
+  question: string;
+  objective?: string;
+  constraints?: string;
+  successMeasures?: string;
+  deadline?: string;
+  attachmentsSummary?: string;
+  candidates?: CouncilDecisionCandidate[];
+}
+
+export interface CouncilSeatSnapshot {
+  id: string;
+  kind: 'deliberator' | 'chair';
+  personaId: string;
+  personaName: string;
+  personaRole: string;
+  personaSystemPrompt: string;
+  provider: ModelProvider;
+  model: string;
+  anonymizedLabel?: string;
+}
+
+export interface CouncilPhaseRecord {
+  id: string;
+  phase: Exclude<CouncilRunPhase, 'setup' | 'complete'>;
+  seatId: string;
+  speakerPersonaId: string;
+  status: CouncilPhaseRecordStatus;
+  promptVersion: 1;
+  systemPrompt: string;
+  userPrompt: string;
+  output: string;
+  messageId?: string;
+  promptTokens?: number;
+  completionTokens?: number;
+  errorDetails?: string;
+  startedAt?: number;
+  completedAt?: number;
+}
+
+export interface CouncilRun {
+  id: string;
+  chatId: string;
+  protocolVersion: 1;
+  mode: Exclude<CouncilMode, 'open_forum'>;
+  status: CouncilRunStatus;
+  phase: CouncilRunPhase;
+  decisionBrief: CouncilDecisionBriefSnapshot;
+  seats: CouncilSeatSnapshot[];
+  chair: CouncilSeatSnapshot;
+  budget: {
+    limit: number;
+    planned: number;
+    used: number;
+  };
+  phaseRecords: CouncilPhaseRecord[];
+  createdAt: number;
+  updatedAt: number;
+  completedAt?: number;
 }

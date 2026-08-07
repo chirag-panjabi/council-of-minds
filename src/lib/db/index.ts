@@ -1,5 +1,13 @@
 import Dexie, { type Table } from 'dexie';
-import type { Persona, PersonaGroup, ChatSession, ChatMessage, MessageAttachment, UsageRecord } from '@/types';
+import type {
+  CouncilRun,
+  Persona,
+  PersonaGroup,
+  ChatSession,
+  ChatMessage,
+  MessageAttachment,
+  UsageRecord,
+} from '@/types';
 import generatedPersonasRaw from '@/lib/db/fixtures/generated-personas.json';
 
 export const DEFAULT_SYNTHESIZER_ID = 'official-council-neural-judge';
@@ -13,7 +21,10 @@ export function isOfficialPersona(p?: Partial<Persona> | null): boolean {
   return false;
 }
 
-export function formatPersonaOptionLabel(p: Partial<Persona> | null | undefined, prefix = ''): string {
+export function formatPersonaOptionLabel(
+  p: Partial<Persona> | null | undefined,
+  prefix = '',
+): string {
   if (!p || !p.name) return '';
   const cleanName = p.name.replace(/\s*\([^)]*\)/g, '').trim();
   const role = p.role ? ` (${p.role})` : '';
@@ -39,7 +50,9 @@ function formatGeneratedPersona(p: any): Persona {
   const isNeuralJudge = p.agent_id === 'council-neural-judge' || p.name?.includes('Neural Judge');
   const personaId = isNeuralJudge
     ? DEFAULT_SYNTHESIZER_ID
-    : (p.id.startsWith('official-') ? p.id : `official-${p.id}`);
+    : p.id.startsWith('official-')
+      ? p.id
+      : `official-${p.id}`;
 
   return {
     id: personaId,
@@ -66,6 +79,7 @@ export class CouncilDatabase extends Dexie {
   messages!: Table<ChatMessage, string>;
   attachments!: Table<MessageAttachment, string>;
   usage!: Table<UsageRecord, string>;
+  councilRuns!: Table<CouncilRun, string>;
 
   constructor() {
     super('CouncilOfMindsDB');
@@ -79,20 +93,45 @@ export class CouncilDatabase extends Dexie {
       usage: 'id, chatId, personaId, model, timestamp',
     });
 
-    this.version(2).stores({
-      personas: 'id, name, isArchived, isSystem, isCustom, isFavorite, createdAt, *tags',
-    }).upgrade(async (tx) => {
-      const existingPersonas = await tx.table('personas').toArray();
-      const existingNames = new Set(existingPersonas.map((p: Persona) => p.name.trim().toLowerCase()));
+    this.version(2)
+      .stores({
+        personas: 'id, name, isArchived, isSystem, isCustom, isFavorite, createdAt, *tags',
+      })
+      .upgrade(async (tx) => {
+        const existingPersonas = await tx.table('personas').toArray();
+        const existingNames = new Set(
+          existingPersonas.map((p: Persona) => p.name.trim().toLowerCase()),
+        );
 
-      const newOfficialPersonas = (generatedPersonasRaw as any[])
-        .map(formatGeneratedPersona)
-        .filter((p) => !existingNames.has(p.name.trim().toLowerCase()));
+        const newOfficialPersonas = (generatedPersonasRaw as any[])
+          .map(formatGeneratedPersona)
+          .filter((p) => !existingNames.has(p.name.trim().toLowerCase()));
 
-      if (newOfficialPersonas.length > 0) {
-        await tx.table('personas').bulkAdd(newOfficialPersonas);
-      }
-    });
+        if (newOfficialPersonas.length > 0) {
+          await tx.table('personas').bulkAdd(newOfficialPersonas);
+        }
+      });
+
+    this.version(3)
+      .stores({
+        personas: 'id, name, isArchived, isSystem, isCustom, isFavorite, createdAt, *tags',
+        groups: 'id, name, createdAt',
+        chats: 'id, title, type, groupId, personaId, councilMode, updatedAt',
+        messages: 'id, chatId, personaId, councilRunId, councilPhase, role, timestamp',
+        attachments: 'id, messageId, createdAt',
+        usage: 'id, chatId, personaId, councilRunId, model, timestamp',
+        councilRuns: 'id, chatId, status, mode, phase, updatedAt',
+      })
+      .upgrade(async (tx) => {
+        const chats = await tx.table('chats').toArray();
+        await Promise.all(
+          chats
+            .filter((chat: ChatSession) => chat.type === 'council' && !chat.councilMode)
+            .map((chat: ChatSession) =>
+              tx.table('chats').update(chat.id, { councilMode: 'open_forum' }),
+            ),
+        );
+      });
   }
 }
 
@@ -163,7 +202,9 @@ export async function ensureOfficialPersonasSynced(): Promise<void> {
 
     if (missingOfficial.length > 0) {
       await db.personas.bulkAdd(missingOfficial);
-      console.log(`[CouncilDB] Seeded ${missingOfficial.length} missing official personas into IndexedDB.`);
+      console.log(
+        `[CouncilDB] Seeded ${missingOfficial.length} missing official personas into IndexedDB.`,
+      );
     }
   } catch (e) {
     console.warn('[CouncilDB] Synchronization check skipped:', e);

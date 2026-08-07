@@ -4,8 +4,8 @@ import type { ChatSession, ChatMessage, Persona, PersonaGroup } from '@/types';
 
 /**
  * Generates a full client-side backup ZIP archive containing:
- * - manifest.json (framework-engine.backup/v1)
- * - personas.json, chats.json, messages.json, groups.json, usage.json
+ * - manifest.json (framework-engine.backup/v2)
+ * - personas.json, chats.json, messages.json, groups.json, usage.json, council-runs.json
  * - transcripts/*.md (Readable Markdown transcript files per chat session)
  * - attachments/* (Binary file attachments if present)
  *
@@ -20,6 +20,7 @@ export async function generateFullBackupZip(): Promise<Blob> {
   const rawMessages = await db.messages.toArray();
   const rawGroups = await db.groups.toArray();
   const rawUsage = await db.usage.toArray();
+  const rawCouncilRuns = await db.councilRuns.toArray();
 
   // Filter out any Incognito or temporary data
   const personas = rawPersonas;
@@ -28,11 +29,12 @@ export async function generateFullBackupZip(): Promise<Blob> {
   const messages = rawMessages.filter((m) => validChatIds.has(m.chatId));
   const groups = rawGroups;
   const usage = rawUsage.filter((u) => validChatIds.has(u.chatId));
+  const councilRuns = rawCouncilRuns.filter((run) => validChatIds.has(run.chatId));
 
   // Manifest
   const manifest = {
-    version: 'framework-engine.backup/v1',
-    schemaVersion: 1,
+    version: 'framework-engine.backup/v2',
+    schemaVersion: 2,
     createdAt: Date.now(),
     appVersion: '1.0.0',
     counts: {
@@ -41,6 +43,7 @@ export async function generateFullBackupZip(): Promise<Blob> {
       messages: messages.length,
       groups: groups.length,
       usage: usage.length,
+      councilRuns: councilRuns.length,
     },
   };
 
@@ -50,6 +53,7 @@ export async function generateFullBackupZip(): Promise<Blob> {
   zip.file('messages.json', JSON.stringify(messages, null, 2));
   zip.file('groups.json', JSON.stringify(groups, null, 2));
   zip.file('usage.json', JSON.stringify(usage, null, 2));
+  zip.file('council-runs.json', JSON.stringify(councilRuns, null, 2));
 
   // Transcripts folder
   const transcriptsFolder = zip.folder('transcripts');
@@ -68,7 +72,8 @@ export async function generateFullBackupZip(): Promise<Blob> {
       md += `---\n\n`;
 
       sessionMessages.forEach((msg) => {
-        const speaker = msg.role === 'user' ? 'You' : personaMap.get(msg.personaId || '')?.name || 'Assistant';
+        const speaker =
+          msg.role === 'user' ? 'You' : personaMap.get(msg.personaId || '')?.name || 'Assistant';
         md += `### ${speaker} (${new Date(msg.timestamp).toLocaleTimeString()})\n\n`;
         if (msg.reasoning) {
           md += `> **Thought Process:**\n> ${msg.reasoning.replace(/\n/g, '\n> ')}\n\n`;
