@@ -3,7 +3,13 @@
 import { useState, useEffect } from 'react';
 import { Shell } from '@/components/layout/Shell';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, DEFAULT_SYNTHESIZER_ID, ensureOfficialPersonasSynced, formatPersonaOptionLabel } from '@/lib/db';
+import {
+  db,
+  DEFAULT_SYNTHESIZER_ID,
+  ensureDefaultPersonaGroups,
+  ensureOfficialPersonasSynced,
+  formatPersonaOptionLabel,
+} from '@/lib/db';
 import type { PersonaGroup } from '@/types';
 import { Users, Plus, Play, Edit2, Trash2, Copy, Search, HelpCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -23,7 +29,7 @@ export default function PersonaGroupsPage() {
     .filter(
       (g) =>
         g.name.toLowerCase().includes(groupSearch.toLowerCase()) ||
-        g.description.toLowerCase().includes(groupSearch.toLowerCase())
+        g.description.toLowerCase().includes(groupSearch.toLowerCase()),
     )
     .sort((a, b) => {
       if (sortBy === 'name') return a.name.localeCompare(b.name);
@@ -45,15 +51,22 @@ export default function PersonaGroupsPage() {
   const [dilemmaTopic, setDilemmaTopic] = useState('');
 
   useEffect(() => {
-    ensureOfficialPersonasSynced();
+    void ensureOfficialPersonasSynced().then(() => ensureDefaultPersonaGroups());
   }, []);
 
   useEffect(() => {
     if (showForm && !synthesizerId && personas.length > 0) {
-      const defaultSynthSetting = (typeof window !== 'undefined' ? localStorage.getItem('framework-engine:default-synthesizer-id') : null) || DEFAULT_SYNTHESIZER_ID;
-      const targetSynth = personas.find(
-        (p) => p.id === defaultSynthSetting || p.id === DEFAULT_SYNTHESIZER_ID || p.name.toLowerCase().includes('neural judge')
-      )?.id || DEFAULT_SYNTHESIZER_ID;
+      const defaultSynthSetting =
+        (typeof window !== 'undefined'
+          ? localStorage.getItem('framework-engine:default-synthesizer-id')
+          : null) || DEFAULT_SYNTHESIZER_ID;
+      const targetSynth =
+        personas.find(
+          (p) =>
+            p.id === defaultSynthSetting ||
+            p.id === DEFAULT_SYNTHESIZER_ID ||
+            p.name.toLowerCase().includes('neural judge'),
+        )?.id || DEFAULT_SYNTHESIZER_ID;
       setSynthesizerId(targetSynth);
     }
   }, [showForm, synthesizerId, personas]);
@@ -61,7 +74,7 @@ export default function PersonaGroupsPage() {
   const filteredCandidates = personas.filter(
     (p) =>
       p.name.toLowerCase().includes(candidateSearch.toLowerCase()) ||
-      p.role.toLowerCase().includes(candidateSearch.toLowerCase())
+      p.role.toLowerCase().includes(candidateSearch.toLowerCase()),
   );
 
   const handleOpenForm = (group?: PersonaGroup) => {
@@ -74,7 +87,10 @@ export default function PersonaGroupsPage() {
       setSkepticId(group.skepticPersonaId || group.personaIds?.[1] || '');
       setSynthesizerId(group.synthesizerPersonaId || group.personaIds?.[0] || '');
     } else {
-      const defaultSynth = (typeof window !== 'undefined' ? localStorage.getItem('framework-engine:default-synthesizer-id') : null) || DEFAULT_SYNTHESIZER_ID;
+      const defaultSynth =
+        (typeof window !== 'undefined'
+          ? localStorage.getItem('framework-engine:default-synthesizer-id')
+          : null) || DEFAULT_SYNTHESIZER_ID;
       setEditingGroupId(null);
       setGroupName('');
       setGroupDesc('');
@@ -139,14 +155,20 @@ export default function PersonaGroupsPage() {
       const next = selectedPersonaIds.filter((pId) => pId !== id);
       setSelectedPersonaIds(next);
       if (synthesizerId === id) {
-        const defaultSynth = (typeof window !== 'undefined' ? localStorage.getItem('framework-engine:default-synthesizer-id') : null) || DEFAULT_SYNTHESIZER_ID;
+        const defaultSynth =
+          (typeof window !== 'undefined'
+            ? localStorage.getItem('framework-engine:default-synthesizer-id')
+            : null) || DEFAULT_SYNTHESIZER_ID;
         setSynthesizerId(defaultSynth);
       }
     } else {
       const next = [...selectedPersonaIds, id];
       setSelectedPersonaIds(next);
       if (!synthesizerId) {
-        const defaultSynth = (typeof window !== 'undefined' ? localStorage.getItem('framework-engine:default-synthesizer-id') : null) || DEFAULT_SYNTHESIZER_ID;
+        const defaultSynth =
+          (typeof window !== 'undefined'
+            ? localStorage.getItem('framework-engine:default-synthesizer-id')
+            : null) || DEFAULT_SYNTHESIZER_ID;
         setSynthesizerId(defaultSynth);
       }
     }
@@ -154,23 +176,23 @@ export default function PersonaGroupsPage() {
 
   return (
     <Shell>
-      <div className="p-6 md:p-12 max-w-7xl mx-auto space-y-10">
+      <div className="mx-auto max-w-7xl space-y-10 p-6 md:p-12">
         {/* Header Bar (N1b) */}
-        <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-[var(--color-border-hairline)] pb-6">
+        <header className="flex flex-col justify-between gap-6 border-b border-[var(--color-border-hairline)] pb-6 md:flex-row md:items-end">
           <div className="space-y-1">
             <h1 className="font-display text-4xl font-normal text-[var(--color-ink)]">
               Persona Groups & Rosters
             </h1>
-            <p className="text-xs font-mono uppercase tracking-widest text-[var(--color-ink-muted)]">
+            <p className="font-mono text-xs uppercase tracking-widest text-[var(--color-ink-muted)]">
               Debate Panel Configurations • {groups.length} Active Rosters
             </p>
           </div>
 
           <button
             onClick={() => handleOpenForm()}
-            className="btn-hallmark text-xs bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] gap-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
+            className="btn-hallmark gap-1.5 bg-[var(--color-accent)] text-xs text-white hover:bg-[var(--color-accent-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
           >
-            <Plus className="w-3.5 h-3.5" /> Create Custom Roster Panel
+            <Plus className="h-3.5 w-3.5" /> Create Custom Roster Panel
           </button>
         </header>
 
@@ -178,21 +200,21 @@ export default function PersonaGroupsPage() {
         <RosterTemplateSelector />
 
         {/* Saved Roster Panels Grid */}
-        <div className="space-y-6 pt-4 border-t border-[var(--color-border-hairline)]">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-6 border-t border-[var(--color-border-hairline)] pt-4">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <h2 className="font-display text-2xl text-[var(--color-ink)]">Saved Roster Panels</h2>
 
             {/* Search and Sort Toolbar */}
             <div className="flex items-center gap-3">
               <div className="relative flex-1 sm:w-64">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-muted)]" />
+                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-muted)]" />
                 <input
                   type="text"
                   value={groupSearch}
                   onChange={(e) => setGroupSearch(e.target.value)}
                   placeholder="Filter groups..."
                   aria-label="Filter groups"
-                  className="w-full text-xs font-mono bg-[var(--color-paper-2)] border border-[var(--color-border-hairline)] rounded-[var(--radius-sm)] pl-8 pr-3 py-1.5 text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-accent)]"
+                  className="w-full rounded-[var(--radius-sm)] border border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] py-1.5 pl-8 pr-3 font-mono text-xs text-[var(--color-ink)] focus:border-[var(--color-accent)] focus:outline-none"
                 />
               </div>
 
@@ -200,7 +222,7 @@ export default function PersonaGroupsPage() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
                 aria-label="Sort groups"
-                className="text-xs font-mono bg-[var(--color-paper-2)] border border-[var(--color-border-hairline)] rounded-[var(--radius-sm)] px-3 py-1.5 text-[var(--color-ink)] focus:outline-none cursor-pointer"
+                className="cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] px-3 py-1.5 font-mono text-xs text-[var(--color-ink)] focus:outline-none"
               >
                 <option value="date">Sort: Recent</option>
                 <option value="name">Sort: Name (A-Z)</option>
@@ -210,21 +232,25 @@ export default function PersonaGroupsPage() {
           </div>
 
           {groups.length === 0 ? (
-            <div className="p-12 border border-dashed border-[var(--color-border)] rounded-[var(--radius-md)] text-center space-y-3">
-              <div className="font-display text-xl text-[var(--color-ink)]">No saved roster panels</div>
-              <p className="text-xs text-[var(--color-ink-muted)] max-w-sm mx-auto">
+            <div className="space-y-3 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border)] p-12 text-center">
+              <div className="font-display text-xl text-[var(--color-ink)]">
+                No saved roster panels
+              </div>
+              <p className="mx-auto max-w-sm text-xs text-[var(--color-ink-muted)]">
                 Create a custom debater roster or click a template preset above to get started.
               </p>
             </div>
           ) : filteredAndSortedGroups.length === 0 ? (
-            <div className="p-12 border border-dashed border-[var(--color-border)] rounded-[var(--radius-md)] text-center space-y-3">
-              <div className="font-display text-xl text-[var(--color-ink)]">No matching groups found</div>
-              <p className="text-xs text-[var(--color-ink-muted)] max-w-sm mx-auto">
+            <div className="space-y-3 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border)] p-12 text-center">
+              <div className="font-display text-xl text-[var(--color-ink)]">
+                No matching groups found
+              </div>
+              <p className="mx-auto max-w-sm text-xs text-[var(--color-ink-muted)]">
                 No persona groups match &quot;{groupSearch}&quot;. Try clearing your filter.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {filteredAndSortedGroups.map((group) => {
                 const groupPersonas = personas.filter((p) => group.personaIds?.includes(p.id));
                 const synth = personas.find((p) => p.id === group.synthesizerPersonaId);
@@ -232,13 +258,15 @@ export default function PersonaGroupsPage() {
                 return (
                   <div
                     key={group.id}
-                    className="p-6 bg-[var(--color-paper-2)] border border-[var(--color-border-hairline)] hover:border-[var(--color-border)] rounded-[var(--radius-md)] flex flex-col justify-between space-y-6 group transition-all"
+                    className="group flex flex-col justify-between space-y-6 rounded-[var(--radius-md)] border border-[var(--color-border-hairline)] bg-[var(--color-paper-2)] p-6 transition-all hover:border-[var(--color-border)]"
                   >
                     <div className="space-y-4">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <h3 className="font-display text-lg text-[var(--color-ink)]">{group.name}</h3>
-                          <div className="text-xs font-mono text-[var(--color-ink-muted)]">
+                          <h3 className="font-display text-lg text-[var(--color-ink)]">
+                            {group.name}
+                          </h3>
+                          <div className="font-mono text-xs text-[var(--color-ink-muted)]">
                             {groupPersonas.length} Debater Personas
                           </div>
                         </div>
@@ -247,37 +275,39 @@ export default function PersonaGroupsPage() {
                           <button
                             onClick={() => handleDuplicate(group)}
                             aria-label={`Duplicate ${group.name}`}
-                            className="p-1 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] rounded focus:outline-none"
+                            className="rounded p-1 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] focus:outline-none"
                             title="Duplicate Roster"
                           >
-                            <Copy className="w-3.5 h-3.5" />
+                            <Copy className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => handleOpenForm(group)}
                             aria-label={`Edit ${group.name}`}
-                            className="p-1 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] rounded focus:outline-none"
+                            className="rounded p-1 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] focus:outline-none"
                             title="Edit Roster"
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
+                            <Edit2 className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(group.id, group.name)}
                             aria-label={`Delete ${group.name}`}
-                            className="p-1 text-[var(--color-ink-muted)] hover:text-[var(--color-error)] rounded focus:outline-none"
+                            className="rounded p-1 text-[var(--color-ink-muted)] hover:text-[var(--color-error)] focus:outline-none"
                             title="Delete Roster"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </div>
 
-                      <p className="text-xs leading-relaxed text-[var(--color-ink-muted)] line-clamp-2">
+                      <p className="line-clamp-2 text-xs leading-relaxed text-[var(--color-ink-muted)]">
                         {group.description}
                       </p>
 
                       {/* Member Avatars & Roles */}
                       <div className="space-y-1.5 pt-2">
-                        <div className="text-[10px] font-mono text-[var(--color-ink-muted)] uppercase">Roster Members:</div>
+                        <div className="font-mono text-[10px] uppercase text-[var(--color-ink-muted)]">
+                          Roster Members:
+                        </div>
                         <div className="flex flex-wrap gap-1.5">
                           {groupPersonas.map((p) => {
                             const isChairman = group.chairmanPersonaId === p.id;
@@ -285,15 +315,15 @@ export default function PersonaGroupsPage() {
                             return (
                               <span
                                 key={p.id}
-                                className={`px-2.5 py-1 rounded-full text-xs font-mono flex items-center gap-1.5 border ${
+                                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs ${
                                   isChairman
-                                    ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
                                     : isSkeptic
-                                    ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
-                                    : 'bg-[var(--color-paper)] border-[var(--color-border-hairline)] text-[var(--color-ink)]'
+                                      ? 'border-purple-500/30 bg-purple-500/10 text-purple-300'
+                                      : 'border-[var(--color-border-hairline)] bg-[var(--color-paper)] text-[var(--color-ink)]'
                                 }`}
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)]" />
+                                <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]" />
                                 {isChairman ? '👑 ' : isSkeptic ? '⚡ ' : ''}
                                 {p.name}
                               </span>
@@ -303,18 +333,21 @@ export default function PersonaGroupsPage() {
                       </div>
 
                       {synth && (
-                        <div className="text-xs font-mono text-[var(--color-ink-muted)] pt-1">
-                          Synthesizer: <span className="text-[var(--color-accent)] font-semibold">{synth.name}</span>
+                        <div className="pt-1 font-mono text-xs text-[var(--color-ink-muted)]">
+                          Synthesizer:{' '}
+                          <span className="font-semibold text-[var(--color-accent)]">
+                            {synth.name}
+                          </span>
                         </div>
                       )}
                     </div>
 
-                    <div className="pt-4 border-t border-[var(--color-border-hairline)] flex justify-end">
+                    <div className="flex justify-end border-t border-[var(--color-border-hairline)] pt-4">
                       <button
                         onClick={() => setLaunchingGroup(group)}
-                        className="btn-hallmark text-xs gap-1.5 bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
+                        className="btn-hallmark gap-1.5 bg-[var(--color-accent)] text-xs text-white hover:bg-[var(--color-accent-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
                       >
-                        <Play className="w-3.5 h-3.5 fill-current" /> Launch Council Debate
+                        <Play className="h-3.5 w-3.5 fill-current" /> Launch Council Debate
                       </button>
                     </div>
                   </div>
@@ -326,13 +359,16 @@ export default function PersonaGroupsPage() {
 
         {/* Quick Dilemma Topic Launcher Modal */}
         {launchingGroup && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-[var(--color-paper)] border border-[var(--color-border)] rounded-[var(--radius-md)] max-w-lg w-full p-6 space-y-4 shadow-xl">
+          <div className="backdrop-blur-xs fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-lg space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-paper)] p-6 shadow-xl">
               <div className="flex items-center justify-between border-b border-[var(--color-border-hairline)] pb-3">
                 <h3 className="font-display text-xl text-[var(--color-ink)]">
                   Launch Debate: {launchingGroup.name}
                 </h3>
-                <button onClick={() => setLaunchingGroup(null)} className="text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]">
+                <button
+                  onClick={() => setLaunchingGroup(null)}
+                  className="text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
+                >
                   ✕
                 </button>
               </div>
@@ -346,17 +382,20 @@ export default function PersonaGroupsPage() {
                 onChange={(e) => setDilemmaTopic(e.target.value)}
                 placeholder="e.g. Should we pivot our core infrastructure to a local-first BYOK model?"
                 rows={4}
-                className="w-full p-3 font-body text-xs bg-[var(--color-paper-2)] border border-[var(--color-border)] rounded text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-focus)]"
+                className="font-body w-full rounded border border-[var(--color-border)] bg-[var(--color-paper-2)] p-3 text-xs text-[var(--color-ink)] focus:border-[var(--color-focus)] focus:outline-none"
               />
 
               <div className="flex justify-end gap-2 pt-2">
-                <button onClick={() => setLaunchingGroup(null)} className="btn-hallmark text-xs bg-[var(--color-paper-2)]">
+                <button
+                  onClick={() => setLaunchingGroup(null)}
+                  className="btn-hallmark bg-[var(--color-paper-2)] text-xs"
+                >
                   Cancel
                 </button>
                 <Link
                   href={`/chat/council/new?group=${launchingGroup.id}${dilemmaTopic ? `&topic=${encodeURIComponent(dilemmaTopic)}` : ''}`}
                   onClick={() => setLaunchingGroup(null)}
-                  className="btn-hallmark text-xs bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)]"
+                  className="btn-hallmark bg-[var(--color-accent)] text-xs text-white hover:bg-[var(--color-accent-hover)]"
                 >
                   Start Debate Session
                 </Link>
@@ -367,13 +406,16 @@ export default function PersonaGroupsPage() {
 
         {/* 4-Phase Roster Construction Form Modal */}
         {showForm && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-[var(--color-paper)] border border-[var(--color-border)] rounded-[var(--radius-md)] max-w-2xl w-full p-6 space-y-6 max-h-[90vh] overflow-y-auto shadow-xl">
+          <div className="backdrop-blur-xs fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="max-h-[90vh] w-full max-w-2xl space-y-6 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-paper)] p-6 shadow-xl">
               <div className="flex items-center justify-between border-b border-[var(--color-border-hairline)] pb-3">
                 <h3 className="font-display text-xl text-[var(--color-ink)]">
                   {editingGroupId ? 'Edit Roster Group' : 'Construct New Roster Panel'}
                 </h3>
-                <button onClick={() => setShowForm(false)} className="text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]">
+                <button
+                  onClick={() => setShowForm(false)}
+                  className="text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
+                >
                   ✕
                 </button>
               </div>
@@ -381,7 +423,7 @@ export default function PersonaGroupsPage() {
               <form onSubmit={handleSaveGroup} className="space-y-6">
                 {/* Phase 1.0: Group Identity */}
                 <div className="space-y-3">
-                  <h4 className="text-xs font-mono uppercase tracking-widest text-[var(--color-ink-muted)]">
+                  <h4 className="font-mono text-xs uppercase tracking-widest text-[var(--color-ink-muted)]">
                     Phase 1.0 — Panel Identity
                   </h4>
                   <input
@@ -390,51 +432,53 @@ export default function PersonaGroupsPage() {
                     onChange={(e) => setGroupName(e.target.value)}
                     placeholder="Roster Group Name (e.g. Executive Board)"
                     required
-                    className="w-full px-3 py-2 text-xs bg-[var(--color-paper-2)] border border-[var(--color-border)] rounded text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-focus)] font-display text-lg"
+                    className="font-display w-full rounded border border-[var(--color-border)] bg-[var(--color-paper-2)] px-3 py-2 text-lg text-xs text-[var(--color-ink)] focus:border-[var(--color-focus)] focus:outline-none"
                   />
                   <input
                     type="text"
                     value={groupDesc}
                     onChange={(e) => setGroupDesc(e.target.value)}
                     placeholder="Brief description of panel purpose..."
-                    className="w-full px-3 py-2 text-xs bg-[var(--color-paper-2)] border border-[var(--color-border)] rounded text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-focus)]"
+                    className="w-full rounded border border-[var(--color-border)] bg-[var(--color-paper-2)] px-3 py-2 text-xs text-[var(--color-ink)] focus:border-[var(--color-focus)] focus:outline-none"
                   />
                 </div>
 
                 {/* Phase 2.0: Member Selection */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-mono uppercase tracking-widest text-[var(--color-ink-muted)]">
+                    <h4 className="font-mono text-xs uppercase tracking-widest text-[var(--color-ink-muted)]">
                       Phase 2.0 — Debater Selection ({selectedPersonaIds.length} Selected)
                     </h4>
                     <div className="relative w-48">
-                      <Search className="w-3.5 h-3.5 text-[var(--color-ink-muted)] absolute left-2 top-1/2 -translate-y-1/2" />
+                      <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-ink-muted)]" />
                       <input
                         type="text"
                         value={candidateSearch}
                         onChange={(e) => setCandidateSearch(e.target.value)}
                         placeholder="Search personas..."
-                        className="w-full pl-7 pr-2 py-1 text-[10px] bg-[var(--color-paper-2)] border border-[var(--color-border)] rounded text-[var(--color-ink)]"
+                        className="w-full rounded border border-[var(--color-border)] bg-[var(--color-paper-2)] py-1 pl-7 pr-2 text-[10px] text-[var(--color-ink)]"
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[var(--color-paper-2)] border border-[var(--color-border)] rounded">
+                  <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto rounded border border-[var(--color-border)] bg-[var(--color-paper-2)] p-2 md:grid-cols-2">
                     {filteredCandidates.map((p) => {
                       const isSelected = selectedPersonaIds.includes(p.id);
                       return (
                         <div
                           key={p.id}
                           onClick={() => togglePersonaSelect(p.id)}
-                          className={`p-2 rounded text-xs cursor-pointer flex items-center justify-between transition-colors ${
+                          className={`flex cursor-pointer items-center justify-between rounded p-2 text-xs transition-colors ${
                             isSelected
-                              ? 'bg-[var(--color-accent-subtle)] border border-[var(--color-accent)] text-[var(--color-ink)] font-semibold'
-                              : 'bg-[var(--color-paper)] border border-[var(--color-border-hairline)] text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]'
+                              ? 'border border-[var(--color-accent)] bg-[var(--color-accent-subtle)] font-semibold text-[var(--color-ink)]'
+                              : 'border border-[var(--color-border-hairline)] bg-[var(--color-paper)] text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]'
                           }`}
                         >
                           <div className="truncate">
                             <div>{p.name}</div>
-                            <div className="text-[10px] font-mono text-[var(--color-ink-muted)]">{p.role}</div>
+                            <div className="font-mono text-[10px] text-[var(--color-ink-muted)]">
+                              {p.role}
+                            </div>
                           </div>
                           <span className="font-mono text-xs">{isSelected ? '✓' : '+'}</span>
                         </div>
@@ -445,21 +489,21 @@ export default function PersonaGroupsPage() {
 
                 {/* Phase 3.0: Council Member Roles & Synthesizer */}
                 {selectedPersonaIds.length > 0 && (
-                  <div className="space-y-4 pt-2 border-t border-[var(--color-border-hairline)]">
-                    <h4 className="text-xs font-mono uppercase tracking-widest text-[var(--color-ink-muted)]">
+                  <div className="space-y-4 border-t border-[var(--color-border-hairline)] pt-2">
+                    <h4 className="font-mono text-xs uppercase tracking-widest text-[var(--color-ink-muted)]">
                       Phase 3.0 — Council Member Role Assignments
                     </h4>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                       {/* Chairman / Opener */}
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-mono text-[var(--color-ink-muted)]">
+                        <label className="block font-mono text-xs text-[var(--color-ink-muted)]">
                           👑 Chairman / Discussion Opener
                         </label>
                         <select
                           value={chairmanId}
                           onChange={(e) => setChairmanId(e.target.value)}
-                          className="w-full px-3 py-1.5 text-xs bg-[var(--color-paper-2)] border border-[var(--color-border)] rounded text-[var(--color-ink)] font-mono focus:outline-none focus:border-[var(--color-focus)]"
+                          className="w-full rounded border border-[var(--color-border)] bg-[var(--color-paper-2)] px-3 py-1.5 font-mono text-xs text-[var(--color-ink)] focus:border-[var(--color-focus)] focus:outline-none"
                         >
                           <option value="">-- Auto-assign (First Member) --</option>
                           {personas
@@ -474,13 +518,13 @@ export default function PersonaGroupsPage() {
 
                       {/* Skeptic / Challenger */}
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-mono text-[var(--color-ink-muted)]">
+                        <label className="block font-mono text-xs text-[var(--color-ink-muted)]">
                           ⚡ Skeptic / Critical Challenger
                         </label>
                         <select
                           value={skepticId}
                           onChange={(e) => setSkepticId(e.target.value)}
-                          className="w-full px-3 py-1.5 text-xs bg-[var(--color-paper-2)] border border-[var(--color-border)] rounded text-[var(--color-ink)] font-mono focus:outline-none focus:border-[var(--color-focus)]"
+                          className="w-full rounded border border-[var(--color-border)] bg-[var(--color-paper-2)] px-3 py-1.5 font-mono text-xs text-[var(--color-ink)] focus:border-[var(--color-focus)] focus:outline-none"
                         >
                           <option value="">-- None / Optional --</option>
                           {personas
@@ -496,21 +540,37 @@ export default function PersonaGroupsPage() {
 
                     {/* Synthesizer Selection */}
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-mono text-[var(--color-ink-muted)]">
+                      <label className="block font-mono text-xs text-[var(--color-ink-muted)]">
                         ⚖️ Synthesizer / Final Verdict Judge
                       </label>
                       <select
                         value={synthesizerId}
                         onChange={(e) => setSynthesizerId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-[var(--color-paper-2)] border border-[var(--color-border)] rounded text-[var(--color-ink)] font-mono focus:outline-none focus:border-[var(--color-focus)]"
+                        className="w-full rounded border border-[var(--color-border)] bg-[var(--color-paper-2)] px-3 py-2 font-mono text-xs text-[var(--color-ink)] focus:border-[var(--color-focus)] focus:outline-none"
                       >
-                        <option value="" disabled>-- Select Council Synthesizer / Judge --</option>
-                        
+                        <option value="" disabled>
+                          -- Select Council Synthesizer / Judge --
+                        </option>
+
                         {/* Designated Default Judge */}
                         <optgroup label="⚖️ Default / Designated Judge">
-                          {personas.filter((p) => p.id === DEFAULT_SYNTHESIZER_ID || p.name.toLowerCase().includes('neural judge') || p.name.toLowerCase().includes('synthesizer') || p.role.toLowerCase().includes('synthesizer') || p.role.toLowerCase().includes('adjudicator')).length > 0 ? (
+                          {personas.filter(
+                            (p) =>
+                              p.id === DEFAULT_SYNTHESIZER_ID ||
+                              p.name.toLowerCase().includes('neural judge') ||
+                              p.name.toLowerCase().includes('synthesizer') ||
+                              p.role.toLowerCase().includes('synthesizer') ||
+                              p.role.toLowerCase().includes('adjudicator'),
+                          ).length > 0 ? (
                             personas
-                              .filter((p) => p.id === DEFAULT_SYNTHESIZER_ID || p.name.toLowerCase().includes('neural judge') || p.name.toLowerCase().includes('synthesizer') || p.role.toLowerCase().includes('synthesizer') || p.role.toLowerCase().includes('adjudicator'))
+                              .filter(
+                                (p) =>
+                                  p.id === DEFAULT_SYNTHESIZER_ID ||
+                                  p.name.toLowerCase().includes('neural judge') ||
+                                  p.name.toLowerCase().includes('synthesizer') ||
+                                  p.role.toLowerCase().includes('synthesizer') ||
+                                  p.role.toLowerCase().includes('adjudicator'),
+                              )
                               .map((p) => (
                                 <option key={p.id} value={p.id}>
                                   {formatPersonaOptionLabel(p, '⚖️ ')}
@@ -526,7 +586,17 @@ export default function PersonaGroupsPage() {
                         {/* Active Panel Debaters */}
                         <optgroup label="👥 Active Panel Debaters">
                           {personas
-                            .filter((p) => selectedPersonaIds.includes(p.id) && !(p.id === DEFAULT_SYNTHESIZER_ID || p.name.toLowerCase().includes('neural judge') || p.name.toLowerCase().includes('synthesizer') || p.role.toLowerCase().includes('synthesizer') || p.role.toLowerCase().includes('adjudicator')))
+                            .filter(
+                              (p) =>
+                                selectedPersonaIds.includes(p.id) &&
+                                !(
+                                  p.id === DEFAULT_SYNTHESIZER_ID ||
+                                  p.name.toLowerCase().includes('neural judge') ||
+                                  p.name.toLowerCase().includes('synthesizer') ||
+                                  p.role.toLowerCase().includes('synthesizer') ||
+                                  p.role.toLowerCase().includes('adjudicator')
+                                ),
+                            )
                             .map((p) => (
                               <option key={p.id} value={p.id}>
                                 {formatPersonaOptionLabel(p, '👥 ')}
@@ -537,7 +607,17 @@ export default function PersonaGroupsPage() {
                         {/* All Other Library Personas */}
                         <optgroup label="📚 Other Library Personas">
                           {personas
-                            .filter((p) => !selectedPersonaIds.includes(p.id) && !(p.id === DEFAULT_SYNTHESIZER_ID || p.name.toLowerCase().includes('neural judge') || p.name.toLowerCase().includes('synthesizer') || p.role.toLowerCase().includes('synthesizer') || p.role.toLowerCase().includes('adjudicator')))
+                            .filter(
+                              (p) =>
+                                !selectedPersonaIds.includes(p.id) &&
+                                !(
+                                  p.id === DEFAULT_SYNTHESIZER_ID ||
+                                  p.name.toLowerCase().includes('neural judge') ||
+                                  p.name.toLowerCase().includes('synthesizer') ||
+                                  p.role.toLowerCase().includes('synthesizer') ||
+                                  p.role.toLowerCase().includes('adjudicator')
+                                ),
+                            )
                             .map((p) => (
                               <option key={p.id} value={p.id}>
                                 {formatPersonaOptionLabel(p, p.isSystem ? '⚡ ' : '🎨 ')}
@@ -550,18 +630,18 @@ export default function PersonaGroupsPage() {
                 )}
 
                 {/* Save Actions */}
-                <div className="flex justify-end gap-2 pt-2 border-t border-[var(--color-border-hairline)]">
+                <div className="flex justify-end gap-2 border-t border-[var(--color-border-hairline)] pt-2">
                   <button
                     type="button"
                     onClick={() => setShowForm(false)}
-                    className="btn-hallmark text-xs bg-[var(--color-paper-2)]"
+                    className="btn-hallmark bg-[var(--color-paper-2)] text-xs"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={!groupName.trim() || selectedPersonaIds.length === 0}
-                    className="btn-hallmark text-xs bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+                    className="btn-hallmark bg-[var(--color-accent)] text-xs text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
                   >
                     {editingGroupId ? 'Update Roster' : 'Save Roster Panel'}
                   </button>

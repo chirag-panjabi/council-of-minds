@@ -150,7 +150,9 @@ export function GuidedCouncilWorkspace({
 
   const startingPanel = useMemo(
     () =>
-      (chatSession?.personaIds || []).filter((id) => personas.some((persona) => persona.id === id)),
+      (chatSession?.personaIds || [])
+        .filter((id) => personas.some((persona) => persona.id === id))
+        .slice(0, GUIDED_MAX_SEATS),
     [chatSession?.personaIds, personas],
   );
   const [panelIds, setPanelIds] = useState<string[]>(startingPanel);
@@ -176,10 +178,14 @@ export function GuidedCouncilWorkspace({
   const runnerIdRef = useRef<string | null>(null);
   const incognitoRunRef = useRef<CouncilRun | null>(null);
   const [incognitoRun, setIncognitoRun] = useState<CouncilRun | undefined>();
+  const [dismissedRunId, setDismissedRunId] = useState<string | null>(null);
+  const hasAppliedInitialQuestionRef = useRef(false);
+  const decisionQuestionRef = useRef<HTMLTextAreaElement | null>(null);
   const leaseTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   if (!runnerIdRef.current) runnerIdRef.current = makeId('runner');
   const latestRun = incognitoRun || persistedLatestRun;
+  const visibleRun = latestRun?.id === dismissedRunId ? undefined : latestRun;
 
   const resolveRouting = useCallback(
     (personaId: string): SeatRouting => routingByPersona[personaId] || defaultRouting,
@@ -225,9 +231,10 @@ export function GuidedCouncilWorkspace({
   }, [panelIds.length, startingPanel]);
 
   useEffect(() => {
-    if (question || !initialQuestion) return;
+    if (hasAppliedInitialQuestionRef.current || !initialQuestion) return;
     setQuestion(initialQuestion);
-  }, [initialQuestion, question]);
+    hasAppliedInitialQuestionRef.current = true;
+  }, [initialQuestion]);
 
   useEffect(() => {
     const preferredChairId = chatSession?.synthesizerId || DEFAULT_SYNTHESIZER_ID;
@@ -769,6 +776,7 @@ export function GuidedCouncilWorkspace({
         return;
       }
 
+      setDismissedRunId(null);
       const now = Date.now();
       const seats = panel.map((person, index) =>
         buildSeatSnapshot(person, 'deliberator', resolveRouting(person.id), index),
@@ -876,13 +884,26 @@ export function GuidedCouncilWorkspace({
     await db.chats.update(chatId, { councilMode: 'open_forum', updatedAt: Date.now() });
   };
 
-  const isRunning = latestRun?.status === 'running';
+  const prepareAnotherDecision = () => {
+    if (visibleRun) setDismissedRunId(visibleRun.id);
+    setConfigurationError(null);
+    setQuestion('');
+    setObjective('');
+    setConstraints('');
+    setSuccessMeasures('');
+    setDeadline('');
+    setCandidateText('');
+    setSupportingMaterial('');
+    requestAnimationFrame(() => decisionQuestionRef.current?.focus());
+  };
+
+  const isRunning = visibleRun?.status === 'running';
   const activeRun =
-    latestRun &&
-    latestRun.status !== 'completed' &&
-    latestRun.status !== 'cancelled' &&
-    latestRun.status !== 'failed'
-      ? latestRun
+    visibleRun &&
+    visibleRun.status !== 'completed' &&
+    visibleRun.status !== 'cancelled' &&
+    visibleRun.status !== 'failed'
+      ? visibleRun
       : undefined;
   const repairPending = Boolean(
     activeRun?.status === 'paused' &&
@@ -920,14 +941,14 @@ export function GuidedCouncilWorkspace({
               </p>
             </div>
           </div>
-          {latestRun && (
+          {visibleRun && (
             <div
               className="rounded border border-[var(--color-border)] bg-[var(--color-paper)] px-3 py-1.5 font-mono text-[11px] text-[var(--color-ink-muted)]"
               role="status"
               aria-live="polite"
             >
-              {phaseLabel(latestRun.phase)} · {latestRun.budget.used}/{latestRun.budget.limit} calls
-              used
+              {phaseLabel(visibleRun.phase)} · {visibleRun.budget.used}/{visibleRun.budget.limit}{' '}
+              calls used
             </div>
           )}
         </div>
@@ -949,6 +970,7 @@ export function GuidedCouncilWorkspace({
               </label>
               <textarea
                 id="guided-decision-question"
+                ref={decisionQuestionRef}
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
                 rows={3}
@@ -1030,10 +1052,10 @@ export function GuidedCouncilWorkspace({
             </div>
           )}
 
-          {latestRun && (
+          {visibleRun && (
             <div className="space-y-4">
-              {latestRun.phaseRecords.map((record) => {
-                const seat = [...latestRun.seats, latestRun.chair].find(
+              {visibleRun.phaseRecords.map((record) => {
+                const seat = [...visibleRun.seats, visibleRun.chair].find(
                   (item) => item.id === record.seatId,
                 );
                 return (
@@ -1055,13 +1077,13 @@ export function GuidedCouncilWorkspace({
                   </article>
                 );
               })}
-              {latestRun.status === 'completed' && (
+              {visibleRun.status === 'completed' && (
                 <div className="flex items-center gap-2 rounded border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 className="h-4 w-4" /> Council verdict complete. Start another run
                   below to analyse a new decision.
                 </div>
               )}
-              {latestRun.status === 'failed' && (
+              {visibleRun.status === 'failed' && (
                 <div className="flex items-center gap-2 rounded border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">
                   <AlertTriangle className="h-4 w-4" /> The Chair verdict failed. The recorded
                   deliberation remains available for review.
@@ -1266,18 +1288,10 @@ export function GuidedCouncilWorkspace({
             </button>
           )}
 
-          {latestRun?.status === 'completed' && (
+          {visibleRun?.status === 'completed' && (
             <button
               type="button"
-              onClick={() => {
-                setQuestion('');
-                setObjective('');
-                setConstraints('');
-                setSuccessMeasures('');
-                setDeadline('');
-                setCandidateText('');
-                setSupportingMaterial('');
-              }}
+              onClick={prepareAnotherDecision}
               className="flex w-full items-center justify-center gap-2 rounded border border-[var(--color-border)] bg-[var(--color-paper)] px-3 py-2 font-mono text-xs text-[var(--color-ink)]"
             >
               <Plus className="h-4 w-4" /> Prepare another decision

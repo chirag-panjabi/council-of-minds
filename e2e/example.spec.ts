@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('a new browser session opens onboarding', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.locator('h1')).toHaveText('Choose how Framework Engine reaches a model');
+  await expect(page.locator('h1')).toHaveText('Zero-Database, Local-First Privacy Guarantee.');
 });
 
 test('cloud validation uses the same-origin proxy and saves only after success', async ({ page }) => {
